@@ -1,0 +1,77 @@
+# 브랜치·PR 이벤트를 Jira Automation Incoming webhook으로 전달해 티켓 상태를 옮긴다.
+#   브랜치 push        → JIRA_HOOK_BRANCH     (Jira 규칙: Todo/Backlog → In Dev)
+#   PR 생성            → JIRA_HOOK_PR_OPENED  (Jira 규칙: Todo/Backlog/In Dev → Code Review)
+#   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: Code Review → Ready For QA)
+# 상태 판단(조건)은 Jira 규칙에 두고, 여기서는 이벤트 구분과 티켓 key 추출만 한다.
+# 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: feat/FE-12-login
+# FE-12와 BE-3이 함께 있으면 각 프로젝트의 webhook으로 나눠 보낸다.
+name: Jira sync
+
+on:
+  create:
+  pull_request:
+    types: [opened, reopened, closed]
+
+permissions: {}
+
+jobs:
+  notify:
+    if: >-
+      (github.event_name == 'create' && github.event.ref_type == 'branch') ||
+      (github.event_name == 'pull_request' &&
+        (github.event.action != 'closed' || github.event.pull_request.merged == true))
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to Jira
+        env:
+          # 공백으로 여러 key 지정. 예: "FE BE"
+          PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'FE BE' }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          # 사용자 입력(브랜치명, PR 제목)은 run에 직접 넣지 않고 env로 넘긴다 (script injection 방지)
+          BRANCH_REF: ${{ github.event.ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          # webhook secret 이름 규칙 (프로젝트별 secret이 있으면 우선, 없으면 공용 secret 사용)
+          #   JIRA_HOOK_<EVENT>_<KEY> / JIRA_TOKEN_<EVENT>_<KEY>   예: JIRA_HOOK_BRANCH_FE
+          #   JIRA_HOOK_<EVENT>       / JIRA_TOKEN_<EVENT>         (multi-project 규칙 하나로 처리할 때)
+          #   <EVENT> = BRANCH | PR_OPENED | PR_MERGED
+          SECRETS_JSON: ${{ toJSON(secrets) }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT" = "create" ]; then
+            SRC="$BRANCH_REF"; HOOK="BRANCH"
+          elif [ "$ACTION" = "closed" ]; then
+            SRC="$HEAD_REF $PR_TITLE"; HOOK="PR_MERGED"
+          else
+            SRC="$HEAD_REF $PR_TITLE"; HOOK="PR_OPENED"
+          fi
+
+          # 대소문자 구분 없이 찾고, 중복 제거 후 대문자로 맞춘다 (feat/fe-12 → FE-12)
+          PATTERN="($(printf '%s' "$PROJECT_KEYS" | tr -s ' ' '|'))-[0-9]+"
+          KEYS=$(printf '%s' "$SRC" | grep -oiE "(^|[^A-Za-z])${PATTERN}" | grep -oiE "$PATTERN" | tr '[:lower:]' '[:upper:]' | sort -u || true)
+          if [ -z "$KEYS" ]; then
+            echo "티켓 key(${PROJECT_KEYS} 중 하나-숫자)가 없어 건너뜁니다: $SRC"
+            exit 0
+          fi
+
+          secret() { printf '%s' "$SECRETS_JSON" | jq -r --arg k "$1" '.[$k] // empty'; }
+
+          for PROJECT in $(printf '%s\n' $KEYS | sed 's/-[0-9]*$//' | sort -u); do
+            URL=$(secret "JIRA_HOOK_${HOOK}_${PROJECT}"); TOKEN=$(secret "JIRA_TOKEN_${HOOK}_${PROJECT}")
+            if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
+              URL=$(secret "JIRA_HOOK_${HOOK}"); TOKEN=$(secret "JIRA_TOKEN_${HOOK}")
+            fi
+            if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
+              echo "::warning::${PROJECT} ${HOOK}용 Jira webhook secret이 없어 건너뜁니다."
+              continue
+            fi
+
+            BODY=$(printf '%s\n' $KEYS | grep "^${PROJECT}-" | jq -R . | jq -sc '{issues: .}')
+            echo "Jira(${PROJECT}, ${HOOK})로 전달: $BODY"
+            curl -sSf -X POST "$URL" \
+              -H "Content-Type: application/json" \
+              -H "X-Automation-Webhook-Token: $TOKEN" \
+              -d "$BODY"
+          done
