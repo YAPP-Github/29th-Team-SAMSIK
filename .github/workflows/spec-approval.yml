@@ -1,0 +1,61 @@
+# spec/ 변경 PR은 FE 1명 이상 + BE 1명 이상(2명 이상) 승인이 있어야 통과한다.
+# 그 외 PR은 바로 통과한다. 기능 PR의 승인은 브랜치 규칙(코드 오너 승인 필수)이 판단한다.
+# CODEOWNERS는 경로별로 "목록 중 1명"만 요구해서 FE·BE 양쪽 합의를 표현할 수 없어 이 체크를 둔다.
+# 담당자는 base 브랜치의 .github/CODEOWNERS(/fe/, /be/ 줄)에서 읽는다.
+name: Spec approval
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main, 'epic/**']
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  spec-approval:
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event.pull_request.base.ref == 'main' ||
+      startsWith(github.event.pull_request.base.ref, 'epic/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check FE and BE approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
+          if ! printf '%s\n' "$FILES" | grep -q '^spec/'; then
+            echo "spec/ 변경 없음: 통과"
+            exit 0
+          fi
+
+          # base 기준 CODEOWNERS (PR에서 담당자를 바꿔 우회하지 못하게). base에 없을 때만 head 기준.
+          owners_file() {
+            gh api "repos/$REPO/contents/.github/CODEOWNERS?ref=$1" -H 'Accept: application/vnd.github.raw' 2>/dev/null
+          }
+          CODEOWNERS=$(owners_file "$BASE_SHA" || owners_file "$HEAD_SHA")
+          owners() { printf '%s\n' "$CODEOWNERS" | awk -v p="$1" '$1==p { for (i=2;i<=NF;i++) { sub(/^@/,"",$i); print tolower($i) } }'; }
+
+          # 사람별 마지막 리뷰가 APPROVED인 사람 (COMMENTED는 상태를 바꾸지 않음)
+          APPROVERS=$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews" --paginate \
+            | jq -rs 'add | map(select(.state != "COMMENTED" and .state != "PENDING"))
+                      | group_by(.user.login | ascii_downcase) | map(last)
+                      | .[] | select(.state == "APPROVED") | .user.login | ascii_downcase')
+          echo "승인한 사람: $(echo $APPROVERS)"
+
+          count() { comm -12 <(printf '%s\n' "$1" | sort -u) <(printf '%s\n' "$APPROVERS" | sort -u) | grep -c . || true; }
+          FAIL=false
+          if [ "$(count "$(owners /fe/)")" -lt 1 ]; then echo "::error::명세 PR: FE 승인 필요 ($(echo $(owners /fe/)) 중 1명 이상)"; FAIL=true; fi
+          if [ "$(count "$(owners /be/)")" -lt 1 ]; then echo "::error::명세 PR: BE 승인 필요 ($(echo $(owners /be/)) 중 1명 이상)"; FAIL=true; fi
+          $FAIL && exit 1
+          echo "FE·BE 승인 충족"

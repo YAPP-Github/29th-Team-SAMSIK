@@ -1,0 +1,26 @@
+# PR 작성자를 Assignee로 지정한다. (GitHub 기본 설정에 없는 기능이라 Actions로 처리)
+# 리뷰 요청은 CODEOWNERS가 자동으로 보낸다.
+name: Auto assign
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, synchronize]
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  assign-author:
+    # 이미 담당자가 있으면 건드리지 않는다
+    if: toJSON(github.event.pull_request.assignees) == '[]' && github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assign author
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+        run: |
+          gh api -X POST "repos/$REPO/issues/$PR_NUMBER/assignees" -f "assignees[]=$AUTHOR" --jq '[.assignees[].login] | join(", ")'
