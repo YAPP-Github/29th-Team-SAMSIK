@@ -29,6 +29,12 @@ FE와 BE가 함께 쓰는 저장소다. 사람과 AI 에이전트 모두 이 규
 - PR 제목: `SAM-n 제목`. 예: `SAM-30 로그인 화면`
 - PR 본문: 템플릿(`.github/pull_request_template.md`)을 채운다.
 
+커밋 key는 hook이 브랜치 이름에서 찾아 자동으로 붙인다. 클론한 뒤 한 번 켠다.
+
+```
+git config core.hooksPath .githooks
+```
+
 ## 명세 우선 (Spec-Driven Development)
 
 Spec-Driven Development(SDD) 중 spec-anchored 방식을 따른다. 명세를 버리지 않고 저장소에 남겨, 기능이 바뀌면 명세도 함께 고친다.
@@ -38,3 +44,13 @@ Spec-Driven Development(SDD) 중 spec-anchored 방식을 따른다. 명세를 �
 3. Ready To Deploy 전환 전에 명세의 완료 조건으로 검증한다.
 
 참고: [Understanding Spec-Driven-Development](https://martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), [GitHub Spec Kit](https://github.github.com/spec-kit/)
+
+## 스킬
+
+| 스킬 | 하는 일 |
+|---|---|
+| `spec` | `spec/`에 Epic·Feature 명세 작성 |
+| `jira` | 티켓 생성, 작업 시작(브랜치), 상태 전환, 검증 후 Ready To Deploy 전환 |
+| `commit` | 커밋 메시지 규칙에 맞춰 커밋 |
+| `pr` | PR 제목·본문을 규칙에 맞춰 PR 생성 |
+| `fe-verify`, `be-verify` | Ready To Deploy 전 검증. 검증 방법은 FE·BE가 각자 채운다 |
