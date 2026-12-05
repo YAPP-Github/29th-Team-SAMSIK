@@ -11,6 +11,8 @@ on:
   create:
   pull_request:
     types: [opened, reopened, closed]
+    # main 또는 epic/* 로 가는 PR만 상태를 옮긴다. int(개발 서버용) 병합은 무시.
+    branches: [main, 'epic/**']
 
 permissions: {}
 
