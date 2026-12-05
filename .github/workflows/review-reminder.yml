@@ -1,0 +1,34 @@
+# 매일 오전 9시(KST) 열린 PR의 디스코드 스레드에
+#   1) 조용한 시간(23~9시)에 알림 없이 보낸 멘션을 한 번 더 보내고
+#   2) 승인 대기가 REVIEW_REMINDER_HOURS(기본 24시간) 이상이면 리뷰 리마인더를 남긴다.
+# 규칙: .github/scripts/review-reminder.sh
+name: Review reminder
+
+on:
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  issues: write
+
+jobs:
+  remind:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+      - name: Remind pending reviews
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          FORUM_FE: ${{ vars.DISCORD_FORUM_FE }}
+          FORUM_BE: ${{ vars.DISCORD_FORUM_BE }}
+          FORUM_SPEC: ${{ vars.DISCORD_FORUM_SPEC }}
+          USER_MAP: ${{ vars.DISCORD_USER_MAP }}
+          REMINDER_HOURS: ${{ vars.REVIEW_REMINDER_HOURS || '24' }}
+        run: .github/scripts/review-reminder.sh
