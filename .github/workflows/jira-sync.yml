@@ -3,8 +3,8 @@
 #   PR 생성            → JIRA_HOOK_PR_OPENED  (Jira 규칙: Todo/Backlog/In Dev → Code Review)
 #   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: Code Review → Ready For QA)
 # 상태 판단(조건)은 Jira 규칙에 두고, 여기서는 이벤트 구분과 티켓 key 추출만 한다.
-# 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: feat/FE-12-login
-# FE-12와 BE-3이 함께 있으면 각 프로젝트의 webhook으로 나눠 보낸다.
+# 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: feat/SAM-12-login
+# key가 여러 프로젝트에 걸치면 프로젝트별 webhook으로 나눠 보낸다.
 name: Jira sync
 
 on:
@@ -24,8 +24,8 @@ jobs:
     steps:
       - name: Send to Jira
         env:
-          # 공백으로 여러 key 지정. 예: "FE BE"
-          PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'FE BE' }}
+          # 공백으로 여러 key 지정 가능. 예: "SAM OPS"
+          PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'SAM' }}
           EVENT: ${{ github.event_name }}
           ACTION: ${{ github.event.action }}
           # 사용자 입력(브랜치명, PR 제목)은 run에 직접 넣지 않고 env로 넘긴다 (script injection 방지)
@@ -33,7 +33,7 @@ jobs:
           HEAD_REF: ${{ github.head_ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
           # webhook secret 이름 규칙 (프로젝트별 secret이 있으면 우선, 없으면 공용 secret 사용)
-          #   JIRA_HOOK_<EVENT>_<KEY> / JIRA_TOKEN_<EVENT>_<KEY>   예: JIRA_HOOK_BRANCH_FE
+          #   JIRA_HOOK_<EVENT>_<KEY> / JIRA_TOKEN_<EVENT>_<KEY>   예: JIRA_HOOK_BRANCH_SAM
           #   JIRA_HOOK_<EVENT>       / JIRA_TOKEN_<EVENT>         (multi-project 규칙 하나로 처리할 때)
           #   <EVENT> = BRANCH | PR_OPENED | PR_MERGED
           SECRETS_JSON: ${{ toJSON(secrets) }}
@@ -48,7 +48,7 @@ jobs:
             SRC="$HEAD_REF $PR_TITLE"; HOOK="PR_OPENED"
           fi
 
-          # 대소문자 구분 없이 찾고, 중복 제거 후 대문자로 맞춘다 (feat/fe-12 → FE-12)
+          # 대소문자 구분 없이 찾고, 중복 제거 후 대문자로 맞춘다 (feat/sam-12 → SAM-12)
           PATTERN="($(printf '%s' "$PROJECT_KEYS" | tr -s ' ' '|'))-[0-9]+"
           KEYS=$(printf '%s' "$SRC" | grep -oiE "(^|[^A-Za-z])${PATTERN}" | grep -oiE "$PATTERN" | tr '[:lower:]' '[:upper:]' | sort -u || true)
           if [ -z "$KEYS" ]; then
