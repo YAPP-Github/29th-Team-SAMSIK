@@ -16,7 +16,7 @@ spec/
 ## 흐름
 
 1. PM이 PRD를 작성한다.
-2. FE 또는 BE가 `_templates/`를 복사해 명세 PR을 올리고, 양쪽이 리뷰한다.
+2. Jira에 `Spec` 티켓을 만들고, `spec/SAM-n-...` 브랜치에서 `_templates/`를 복사해 명세 PR을 올린다. 양쪽이 리뷰한다.
 3. 병합 후 `[FE]`·`[BE]` Dev 티켓을 만들고 명세 링크를 건다.
 4. 구현 중 상대방 코드가 바뀌어야 하면 명세를 고치는 PR을 먼저 올린다.
 
@@ -24,4 +24,4 @@ spec/
 
 - PRD는 복사하지 않고 링크한다.
 - 결정은 맥락과 함께 명세 안의 "결정" 섹션에 남긴다. 여러 Epic에 걸치는 결정만 `decisions/`에 둔다.
-- 명세만 고치는 브랜치는 티켓 key 없이 `spec/onboarding`처럼 만든다. Epic key를 넣으면 Jira 자동화가 Epic 상태를 옮긴다.
+- 명세 브랜치에는 Epic key가 아니라 Spec 티켓 key를 넣는다 (`spec/SAM-15-onboarding`). Spec 티켓은 브랜치 생성 → In Dev, PR → Code Review(합의 중), 병합 → Done으로 자동 전환된다.
