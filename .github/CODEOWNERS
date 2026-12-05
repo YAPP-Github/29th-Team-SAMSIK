@@ -1,0 +1,11 @@
+# 마지막으로 일치하는 줄이 적용된다.
+# review-approval 체크도 이 파일(PR의 base 기준)에서 FE·BE 담당자를 읽는다.
+
+# 공통 파일: FE·BE 누구든
+*        @hin6150 @swallowedB @geonjunk @Neo1228
+
+/fe/     @hin6150 @swallowedB
+/be/     @geonjunk @Neo1228
+
+# 명세: FE 1명 이상 + BE 1명 이상 승인 (review-approval 체크가 확인)
+/spec/   @hin6150 @swallowedB @geonjunk @Neo1228

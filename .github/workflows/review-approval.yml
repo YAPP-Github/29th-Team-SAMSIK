@@ -1,0 +1,67 @@
+# PR이 승인 규칙을 만족하는지 확인한다. 담당자는 base 브랜치의 .github/CODEOWNERS에서 읽는다.
+#   spec/ 변경  FE 1명 이상 + BE 1명 이상 승인
+#   fe/ 변경    FE 1명 이상 승인
+#   be/ 변경    BE 1명 이상 승인
+#   그 외 공통   누구든 1명 이상 승인
+# 승인은 사람별 마지막 리뷰 상태 기준이며, 작성자 본인 승인은 셀 수 없다(GitHub 기본 동작).
+name: Review approval
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    branches: [main, 'epic/**']
+  pull_request_review:
+    types: [submitted, dismissed]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  review-approval:
+    if: >-
+      github.event_name == 'pull_request' ||
+      github.event.pull_request.base.ref == 'main' ||
+      startsWith(github.event.pull_request.base.ref, 'epic/')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check approvals
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          # base 기준 CODEOWNERS (PR에서 담당자를 바꿔 우회하지 못하게). 처음 추가하는 PR만 head 기준.
+          owners_file() {
+            gh api "repos/$REPO/contents/.github/CODEOWNERS?ref=$1" -H 'Accept: application/vnd.github.raw' 2>/dev/null
+          }
+          CODEOWNERS=$(owners_file "$BASE_SHA" || owners_file "$HEAD_SHA")
+          owners() { printf '%s\n' "$CODEOWNERS" | awk -v p="$1" '$1==p { for (i=2;i<=NF;i++) { sub(/^@/,"",$i); print tolower($i) } }'; }
+          FE_OWNERS=$(owners /fe/)
+          BE_OWNERS=$(owners /be/)
+
+          FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
+          has() { printf '%s\n' "$FILES" | grep -q "^$1/"; }
+          NEED_FE=false; NEED_BE=false
+          if has spec; then NEED_FE=true; NEED_BE=true; fi
+          has fe && NEED_FE=true
+          has be && NEED_BE=true
+
+          # 사람별 마지막 리뷰가 APPROVED인 사람 (COMMENTED는 상태를 바꾸지 않음)
+          APPROVERS=$(gh api "repos/$REPO/pulls/$PR_NUMBER/reviews" --paginate \
+            | jq -rs 'add | map(select(.state != "COMMENTED" and .state != "PENDING"))
+                      | group_by(.user.login | ascii_downcase) | map(last)
+                      | .[] | select(.state == "APPROVED") | .user.login | ascii_downcase')
+          echo "승인한 사람: $(echo $APPROVERS)"
+
+          count() { comm -12 <(printf '%s\n' "$1" | sort -u) <(printf '%s\n' "$APPROVERS" | sort -u) | grep -c . || true; }
+          FAIL=false
+          if $NEED_FE && [ "$(count "$FE_OWNERS")" -lt 1 ]; then echo "::error::FE 승인 필요 ($(echo $FE_OWNERS) 중 1명 이상)"; FAIL=true; fi
+          if $NEED_BE && [ "$(count "$BE_OWNERS")" -lt 1 ]; then echo "::error::BE 승인 필요 ($(echo $BE_OWNERS) 중 1명 이상)"; FAIL=true; fi
+          if ! $NEED_FE && ! $NEED_BE && [ -z "$APPROVERS" ]; then echo "::error::1명 이상 승인 필요"; FAIL=true; fi
+          $FAIL && exit 1
+          echo "승인 조건 충족"
