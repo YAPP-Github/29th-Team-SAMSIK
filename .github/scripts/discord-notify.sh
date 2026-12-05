@@ -22,7 +22,7 @@ JIRA=$(jira_key "$HEAD_REF $PR_TITLE")
 LINE=$(state_comment "$PR_NUMBER")
 BODY=${LINE#*$'\t'}
 FORUM=$(state_get "$BODY" forum); THREAD=$(state_get "$BODY" thread); MESSAGE=$(state_get "$BODY" message)
-[ -z "$FORUM" ] && FORUM=$(decide_forum "$STATUS" "$PR_AUTHOR")
+[ -z "$FORUM" ] && FORUM=$(decide_forum "$STATUS")
 FORUM_ID=$(forum_id "$FORUM")
 if [ -z "$FORUM_ID" ]; then echo "::warning::$FORUM 포럼 채널 ID(DISCORD_FORUM_$FORUM)가 없어 건너뜁니다."; exit 0; fi
 
@@ -58,7 +58,7 @@ create_thread() { # 포럼 글 생성 + PR 댓글에 저장
   who=$(reviewers); ids=$(mention_ids "$who")
   content="👀 **리뷰 요청** $(mentions "$who")"
   [ "$SPEC" = true ] && content="📜 **${KIND} 합의 요청**: FE·BE 모두 확인해 주세요. $(mentions "$who")"
-  name="#${PR_NUMBER} ${PR_TITLE}"; [ "$SPEC" = true ] && name="[SPEC] $name"
+  name="$PR_TITLE"; [ "$SPEC" = true ] && name="[SPEC] $name"  # 글 제목은 PR 제목 그대로 ([SAM-n] 제목)
   tag=$(tag_id "$FORUM_ID" "$TAG_REVIEW")
   is_quiet && [ -n "$ids" ] && flags=$SUPPRESS_NOTIFICATIONS
   resp=$(discord POST "/channels/$FORUM_ID/threads" "$(jq -nc --arg n "${name:0:100}" --arg c "$content" \

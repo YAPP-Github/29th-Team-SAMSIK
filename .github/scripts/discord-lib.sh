@@ -23,13 +23,11 @@ forum_id() {
   case "$1" in FE) printf '%s' "${FORUM_FE:-}" ;; BE) printf '%s' "${FORUM_BE:-}" ;; SPEC) printf '%s' "${FORUM_SPEC:-}" ;; esac
 }
 
-# 어느 포럼에 올릴지: 명세 또는 FE·BE 동시 변경 → SPEC, fe/ → FE, be/ → BE, 공통 → 작성자 쪽 (모르면 FE)
-decide_forum() { # $1=STATUS $2=author
-  if [ "$(get spec "$1")" = true ] || { [ "$(get has_fe "$1")" = true ] && [ "$(get has_be "$1")" = true ]; }; then echo SPEC
-  elif [ "$(get has_fe "$1")" = true ]; then echo FE
-  elif [ "$(get has_be "$1")" = true ]; then echo BE
-  elif in_list "$2" "$(get be_owners "$1")"; then echo BE
-  else echo FE
+# 어느 포럼에 올릴지: fe/만 → FE, be/만 → BE, 그 외(명세, FE·BE 동시 변경, 공통 파일만) → SPEC
+decide_forum() { # $1=STATUS
+  if [ "$(get spec "$1")" != true ] && [ "$(get has_fe "$1")" = true ] && [ "$(get has_be "$1")" != true ]; then echo FE
+  elif [ "$(get spec "$1")" != true ] && [ "$(get has_be "$1")" = true ] && [ "$(get has_fe "$1")" != true ]; then echo BE
+  else echo SPEC
   fi
 }
 
