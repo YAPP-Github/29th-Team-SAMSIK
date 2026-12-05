@@ -1,0 +1,111 @@
+# PR 이벤트를 디스코드 FE·BE 채널로 알린다.
+#   변경 경로  fe/ → FE 채널, be/ → BE 채널, spec/ 또는 둘 다 아닌 공통 변경 → 양쪽
+#   이벤트    리뷰 요청(PR 생성·다시 열림·draft 해제), 승인, 변경 요청, 병합
+#   spec/ 변경 PR은 노란색 [SPEC]으로 표시하고, 리뷰 요청 시 DISCORD_SPEC_MENTION(기본 @here)으로 멘션한다.
+# secrets: DISCORD_WEBHOOK_FE, DISCORD_WEBHOOK_BE (없으면 해당 채널은 건너뜀)
+name: Discord notify
+
+on:
+  pull_request:
+    types: [opened, reopened, ready_for_review, closed]
+    branches: [main, 'epic/**']
+  pull_request_review:
+    types: [submitted]
+
+permissions:
+  pull-requests: read
+
+jobs:
+  notify:
+    if: >-
+      github.event.pull_request.draft == false && (
+        (github.event_name == 'pull_request' &&
+          (github.event.action != 'closed' || github.event.pull_request.merged == true)) ||
+        (github.event_name == 'pull_request_review' &&
+          (github.event.review.state == 'approved' || github.event.review.state == 'changes_requested') &&
+          (github.event.pull_request.base.ref == 'main' || startsWith(github.event.pull_request.base.ref, 'epic/')))
+      )
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send to Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
+          REVIEW_STATE: ${{ github.event.review.state }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          # 사용자 입력은 run에 직접 넣지 않고 env로 넘긴다 (script injection 방지)
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          SENDER: ${{ github.event.sender.login }}
+          SENDER_AVATAR: ${{ github.event.sender.avatar_url }}
+          SENDER_URL: ${{ github.event.sender.html_url }}
+          HOOK_FE: ${{ secrets.DISCORD_WEBHOOK_FE }}
+          HOOK_BE: ${{ secrets.DISCORD_WEBHOOK_BE }}
+          SPEC_MENTION: ${{ vars.DISCORD_SPEC_MENTION || '@here' }}
+          JIRA_BROWSE: https://samsik.atlassian.net/browse
+          PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'SAM' }}
+        run: |
+          set -euo pipefail
+
+          # 변경 경로로 보낼 채널을 정한다
+          FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
+          has() { printf '%s\n' "$FILES" | grep -q "^$1/"; }
+          SPEC=false; TO_FE=false; TO_BE=false
+          has spec && SPEC=true
+          has fe && TO_FE=true
+          has be && TO_BE=true
+          if $SPEC || { ! $TO_FE && ! $TO_BE; }; then TO_FE=true; TO_BE=true; fi
+
+          # 이벤트별 문구와 색
+          case "$EVENT:$ACTION:$REVIEW_STATE" in
+            pull_request:closed:*)                  VERB="병합"; ICON="🟣"; COLOR=9000933 ;;
+            pull_request_review:*:approved)         VERB="승인"; ICON="✅"; COLOR=2991182 ;;
+            pull_request_review:*:changes_requested) VERB="변경 요청"; ICON="🛠️"; COLOR=13801762 ;;
+            *)                                      VERB="리뷰 요청"; ICON="🔵"; COLOR=3899126 ;;
+          esac
+
+          TITLE="#${PR_NUMBER} ${PR_TITLE}"
+          CONTENT=""
+          MENTION_PARSE='[]'
+          if $SPEC; then
+            COLOR=15844367
+            TITLE="📜 [SPEC] ${TITLE}"
+            if [ "$VERB" = "리뷰 요청" ]; then
+              CONTENT="${SPEC_MENTION} 📜 **명세 합의 요청** — FE·BE 모두 확인해 주세요."
+              MENTION_PARSE='["everyone","roles"]'
+            fi
+          fi
+
+          # 브랜치 이름에서 Jira 티켓 key
+          PATTERN="($(printf '%s' "$PROJECT_KEYS" | tr -s ' ' '|'))-[0-9]+"
+          JIRA=$(printf '%s' "$HEAD_REF" | grep -oiE "$PATTERN" | head -1 | tr '[:lower:]' '[:upper:]' || true)
+          JIRA_FIELD=$([ -n "$JIRA" ] && printf '[%s](%s/%s)' "$JIRA" "$JIRA_BROWSE" "$JIRA" || printf -- '-')
+
+          BODY=$(jq -n \
+            --arg content "$CONTENT" --argjson parse "$MENTION_PARSE" \
+            --arg title "$TITLE" --arg url "$PR_URL" --argjson color "$COLOR" \
+            --arg desc "${ICON} **${SENDER}** 님이 ${VERB}" \
+            --arg sender "$SENDER" --arg avatar "$SENDER_AVATAR" --arg senderUrl "$SENDER_URL" \
+            --arg author "$PR_AUTHOR" --arg branch "\`${HEAD_REF}\` → \`${BASE_REF}\`" --arg jira "$JIRA_FIELD" \
+            '{content: $content, allowed_mentions: {parse: $parse},
+              embeds: [{title: $title, url: $url, color: $color, description: $desc,
+                author: {name: $sender, icon_url: $avatar, url: $senderUrl},
+                fields: [
+                  {name: "작성자", value: $author, inline: true},
+                  {name: "Jira", value: $jira, inline: true},
+                  {name: "브랜치", value: $branch}
+                ]}]}')
+
+          send() {
+            if [ -z "$2" ]; then echo "::warning::$1 디스코드 webhook이 없어 건너뜁니다."; return; fi
+            curl -sSf -X POST "$2" -H "Content-Type: application/json" -d "$BODY" >/dev/null
+            echo "$1 채널로 전송: $VERB $TITLE"
+          }
+          $TO_FE && send FE "$HOOK_FE"
+          $TO_BE && send BE "$HOOK_BE"
+          true
