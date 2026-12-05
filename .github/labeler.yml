@@ -1,0 +1,16 @@
+# 변경 경로로 PR 라벨을 붙인다 (.github/workflows/labeler.yml)
+Spec:
+  - changed-files:
+      - any-glob-to-any-file: 'spec/**'
+FE:
+  - changed-files:
+      - any-glob-to-any-file: 'fe/**'
+BE:
+  - changed-files:
+      - any-glob-to-any-file: 'be/**'
+Workflows:
+  - changed-files:
+      - any-glob-to-any-file: '.github/**'
+Skills:
+  - changed-files:
+      - any-glob-to-any-file: ['.claude/skills/**', '**/.claude/skills/**']
