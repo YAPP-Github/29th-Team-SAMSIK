@@ -1,0 +1,16 @@
+# 변경 경로로 PR 라벨(Spec, FE, BE, Workflows, Skills)을 붙인다. 규칙은 .github/labeler.yml
+name: Labeler
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5

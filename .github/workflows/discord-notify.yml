@@ -1,13 +1,15 @@
 # PR 이벤트를 디스코드 FE·BE 채널로 알린다.
-#   변경 경로  fe/ → FE 채널, be/ → BE 채널, spec/ 또는 둘 다 아닌 공통 변경 → 양쪽
-#   이벤트    리뷰 요청(PR 생성·다시 열림·draft 해제), 승인, 변경 요청, 병합
-#   spec/ 변경 PR은 노란색 [SPEC]으로 표시하고, 리뷰 요청 시 DISCORD_SPEC_MENTION(기본 @here)으로 멘션한다.
+#   이벤트   리뷰 요청(PR 생성·다시 열림·draft 해제), 승인, 변경 요청 (병합은 알리지 않음)
+#   종류     spec/*/epic.md 변경 → Epic 명세, 그 외 spec/ 변경 → Feature 명세,
+#            fix/ 브랜치 → 버그 수정, 나머지 → Feature 개발
+#   채널     명세·공통 변경 → FE·BE 양쪽, fe/ → FE, be/ → BE
+#   강조     명세 PR은 노란색과 상단 문구로 표시하고, Epic 명세 리뷰 요청은 DISCORD_SPEC_MENTION(기본 @here)으로 멘션
 # secrets: DISCORD_WEBHOOK_FE, DISCORD_WEBHOOK_BE (없으면 해당 채널은 건너뜀)
 name: Discord notify
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review, closed]
+    types: [opened, reopened, ready_for_review]
     branches: [main, 'epic/**']
   pull_request_review:
     types: [submitted]
@@ -19,10 +21,8 @@ jobs:
   notify:
     if: >-
       github.event.pull_request.draft == false && (
-        (github.event_name == 'pull_request' &&
-          (github.event.action != 'closed' || github.event.pull_request.merged == true)) ||
-        (github.event_name == 'pull_request_review' &&
-          (github.event.review.state == 'approved' || github.event.review.state == 'changes_requested') &&
+        github.event_name == 'pull_request' ||
+        ((github.event.review.state == 'approved' || github.event.review.state == 'changes_requested') &&
           (github.event.pull_request.base.ref == 'main' || startsWith(github.event.pull_request.base.ref, 'epic/')))
       )
     runs-on: ubuntu-latest
@@ -32,7 +32,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
-          ACTION: ${{ github.event.action }}
           REVIEW_STATE: ${{ github.event.review.state }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # 사용자 입력은 run에 직접 넣지 않고 env로 넘긴다 (script injection 방지)
@@ -52,21 +51,27 @@ jobs:
         run: |
           set -euo pipefail
 
-          # 변경 경로로 보낼 채널을 정한다
           FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
-          has() { printf '%s\n' "$FILES" | grep -q "^$1/"; }
-          SPEC=false; TO_FE=false; TO_BE=false
-          has spec && SPEC=true
-          has fe && TO_FE=true
-          has be && TO_BE=true
+          has() { printf '%s\n' "$FILES" | grep -qE "$1"; }
+
+          # 종류
+          if has '^spec/[^/]+/epic\.md$'; then KIND="Epic 명세"; SPEC=true
+          elif has '^spec/'; then KIND="Feature 명세"; SPEC=true
+          elif [[ "$HEAD_REF" == fix/* ]]; then KIND="버그 수정"; SPEC=false
+          else KIND="Feature 개발"; SPEC=false
+          fi
+
+          # 채널: 명세·공통은 양쪽
+          TO_FE=false; TO_BE=false
+          has '^fe/' && TO_FE=true
+          has '^be/' && TO_BE=true
           if $SPEC || { ! $TO_FE && ! $TO_BE; }; then TO_FE=true; TO_BE=true; fi
 
           # 이벤트별 문구와 색
-          case "$EVENT:$ACTION:$REVIEW_STATE" in
-            pull_request:closed:*)                  VERB="병합"; ICON="🟣"; COLOR=9000933 ;;
-            pull_request_review:*:approved)         VERB="승인"; ICON="✅"; COLOR=2991182 ;;
-            pull_request_review:*:changes_requested) VERB="변경 요청"; ICON="🛠️"; COLOR=13801762 ;;
-            *)                                      VERB="리뷰 요청"; ICON="🔵"; COLOR=3899126 ;;
+          case "$EVENT:$REVIEW_STATE" in
+            pull_request_review:approved)          VERB="승인";      ICON="✅"; COLOR=2991182 ;;
+            pull_request_review:changes_requested) VERB="변경 요청"; ICON="🛠️"; COLOR=13801762 ;;
+            *)                                     VERB="리뷰 요청"; ICON="🔵"; COLOR=3899126 ;;
           esac
 
           TITLE="#${PR_NUMBER} ${PR_TITLE}"
@@ -75,8 +80,10 @@ jobs:
           if $SPEC; then
             COLOR=15844367
             TITLE="📜 [SPEC] ${TITLE}"
-            if [ "$VERB" = "리뷰 요청" ]; then
-              CONTENT="${SPEC_MENTION} 📜 **명세 합의 요청** — FE·BE 모두 확인해 주세요."
+            CONTENT="📜 **${KIND} ${VERB}** — FE·BE 모두 확인해 주세요."
+            [ "$VERB" != "리뷰 요청" ] && CONTENT="📜 **${KIND} ${VERB}**"
+            if [ "$KIND" = "Epic 명세" ] && [ "$VERB" = "리뷰 요청" ]; then
+              CONTENT="${SPEC_MENTION} ${CONTENT}"
               MENTION_PARSE='["everyone","roles"]'
             fi
           fi
@@ -91,11 +98,13 @@ jobs:
             --arg title "$TITLE" --arg url "$PR_URL" --argjson color "$COLOR" \
             --arg desc "${ICON} **${SENDER}** 님이 ${VERB}" \
             --arg sender "$SENDER" --arg avatar "$SENDER_AVATAR" --arg senderUrl "$SENDER_URL" \
-            --arg author "$PR_AUTHOR" --arg branch "\`${HEAD_REF}\` → \`${BASE_REF}\`" --arg jira "$JIRA_FIELD" \
+            --arg kind "$KIND" --arg author "$PR_AUTHOR" --arg jira "$JIRA_FIELD" \
+            --arg branch "\`${HEAD_REF}\` → \`${BASE_REF}\`" \
             '{content: $content, allowed_mentions: {parse: $parse},
               embeds: [{title: $title, url: $url, color: $color, description: $desc,
                 author: {name: $sender, icon_url: $avatar, url: $senderUrl},
                 fields: [
+                  {name: "종류", value: $kind, inline: true},
                   {name: "작성자", value: $author, inline: true},
                   {name: "Jira", value: $jira, inline: true},
                   {name: "브랜치", value: $branch}
@@ -104,7 +113,7 @@ jobs:
           send() {
             if [ -z "$2" ]; then echo "::warning::$1 디스코드 webhook이 없어 건너뜁니다."; return; fi
             curl -sSf -X POST "$2" -H "Content-Type: application/json" -d "$BODY" >/dev/null
-            echo "$1 채널로 전송: $VERB $TITLE"
+            echo "$1 채널로 전송: $KIND $VERB $TITLE"
           }
           $TO_FE && send FE "$HOOK_FE"
           $TO_BE && send BE "$HOOK_BE"

@@ -4,7 +4,6 @@
 #   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: Code Review → Ready For QA)
 # 상태 판단(조건)은 Jira 규칙에 두고, 여기서는 이벤트 구분과 티켓 key 추출만 한다.
 # 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: feat/SAM-12-login
-# key가 여러 프로젝트에 걸치면 프로젝트별 webhook으로 나눠 보낸다.
 name: Jira sync
 
 on:
@@ -34,11 +33,14 @@ jobs:
           BRANCH_REF: ${{ github.event.ref }}
           HEAD_REF: ${{ github.head_ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
-          # webhook secret 이름 규칙 (프로젝트별 secret이 있으면 우선, 없으면 공용 secret 사용)
-          #   JIRA_HOOK_<EVENT>_<KEY> / JIRA_TOKEN_<EVENT>_<KEY>   예: JIRA_HOOK_BRANCH_SAM
-          #   JIRA_HOOK_<EVENT>       / JIRA_TOKEN_<EVENT>         (multi-project 규칙 하나로 처리할 때)
-          #   <EVENT> = BRANCH | PR_OPENED | PR_MERGED
-          SECRETS_JSON: ${{ toJSON(secrets) }}
+          # 필요한 secret만 이름으로 지정한다. toJSON(secrets)로 전체를 넘기면 public repo에서
+          # GitHub가 악성 workflow로 의심해 실행을 막는다.
+          URL_BRANCH: ${{ secrets.JIRA_HOOK_BRANCH }}
+          TOKEN_BRANCH: ${{ secrets.JIRA_TOKEN_BRANCH }}
+          URL_PR_OPENED: ${{ secrets.JIRA_HOOK_PR_OPENED }}
+          TOKEN_PR_OPENED: ${{ secrets.JIRA_TOKEN_PR_OPENED }}
+          URL_PR_MERGED: ${{ secrets.JIRA_HOOK_PR_MERGED }}
+          TOKEN_PR_MERGED: ${{ secrets.JIRA_TOKEN_PR_MERGED }}
         run: |
           set -euo pipefail
 
@@ -58,22 +60,19 @@ jobs:
             exit 0
           fi
 
-          secret() { printf '%s' "$SECRETS_JSON" | jq -r --arg k "$1" '.[$k] // empty'; }
+          case "$HOOK" in
+            BRANCH)    URL="$URL_BRANCH";    TOKEN="$TOKEN_BRANCH" ;;
+            PR_OPENED) URL="$URL_PR_OPENED"; TOKEN="$TOKEN_PR_OPENED" ;;
+            PR_MERGED) URL="$URL_PR_MERGED"; TOKEN="$TOKEN_PR_MERGED" ;;
+          esac
+          if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
+            echo "::warning::${HOOK}용 Jira webhook secret이 없어 건너뜁니다."
+            exit 0
+          fi
 
-          for PROJECT in $(printf '%s\n' $KEYS | sed 's/-[0-9]*$//' | sort -u); do
-            URL=$(secret "JIRA_HOOK_${HOOK}_${PROJECT}"); TOKEN=$(secret "JIRA_TOKEN_${HOOK}_${PROJECT}")
-            if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
-              URL=$(secret "JIRA_HOOK_${HOOK}"); TOKEN=$(secret "JIRA_TOKEN_${HOOK}")
-            fi
-            if [ -z "$URL" ] || [ -z "$TOKEN" ]; then
-              echo "::warning::${PROJECT} ${HOOK}용 Jira webhook secret이 없어 건너뜁니다."
-              continue
-            fi
-
-            BODY=$(printf '%s\n' $KEYS | grep "^${PROJECT}-" | jq -R . | jq -sc '{issues: .}')
-            echo "Jira(${PROJECT}, ${HOOK})로 전달: $BODY"
-            curl -sSf -X POST "$URL" \
-              -H "Content-Type: application/json" \
-              -H "X-Automation-Webhook-Token: $TOKEN" \
-              -d "$BODY"
-          done
+          BODY=$(printf '%s\n' $KEYS | jq -R . | jq -sc '{issues: .}')
+          echo "Jira(${HOOK})로 전달: $BODY"
+          curl -sSf -X POST "$URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Automation-Webhook-Token: $TOKEN" \
+            -d "$BODY"
