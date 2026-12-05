@@ -1,21 +1,27 @@
-# PR 이벤트를 디스코드 FE·BE 채널로 알린다.
-#   이벤트   리뷰 요청(PR 생성·다시 열림·draft 해제), 승인, 변경 요청 (병합은 알리지 않음)
-#   종류     spec/*/epic.md 변경 → Epic 명세, 그 외 spec/ 변경 → Feature 명세,
-#            fix/ 브랜치 → 버그 수정, 나머지 → Feature 개발
-#   채널     명세·공통 변경 → FE·BE 양쪽, fe/ → FE, be/ → BE
-#   강조     명세 PR은 노란색과 상단 문구로 표시하고, Epic 명세 리뷰 요청은 DISCORD_SPEC_MENTION(기본 @here)으로 멘션
-# secrets: DISCORD_WEBHOOK_FE, DISCORD_WEBHOOK_BE (없으면 해당 채널은 건너뜀)
+# PR 이벤트를 디스코드 포럼으로 알린다. PR 하나 = 포럼 글 하나, 상태는 포럼 태그(리뷰 중/수정 요청/승인됨/병합됨/닫힘).
+# 포럼: fe/만 → 프론트엔드, be/만 → 백엔드, 그 외(명세, FE·BE 동시, 공통 파일만) → 기획-개발-스펙
+# 봇 "삼식이"의 토큰으로 디스코드 API를 호출한다. 동작과 포럼 선택 규칙: .github/scripts/discord-notify.sh
+# secrets: DISCORD_BOT_TOKEN
+# vars:    DISCORD_FORUM_FE, DISCORD_FORUM_BE, DISCORD_FORUM_SPEC (포럼 채널 ID)
+#          DISCORD_USER_MAP {"github아이디": "디스코드 사용자 ID"} (없으면 멘션 대신 아이디 표시)
+#          DISCORD_QUIET_HOURS 알림 없이 보낼 시간대, 한국 시간 (기본 23-9)
 name: Discord notify
 
 on:
   pull_request:
-    types: [opened, reopened, ready_for_review]
+    types: [opened, reopened, ready_for_review, synchronize, closed]
     branches: [main, 'epic/**']
   pull_request_review:
     types: [submitted]
 
 permissions:
-  pull-requests: read
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: discord-pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
 
 jobs:
   notify:
@@ -27,94 +33,33 @@ jobs:
       )
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
       - name: Send to Discord
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           EVENT: ${{ github.event_name }}
+          ACTION: ${{ github.event.action }}
           REVIEW_STATE: ${{ github.event.review.state }}
+          MERGED: ${{ github.event.pull_request.merged }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           # 사용자 입력은 run에 직접 넣지 않고 env로 넘긴다 (script injection 방지)
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_AUTHOR_AVATAR: ${{ github.event.pull_request.user.avatar_url }}
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           BASE_REF: ${{ github.event.pull_request.base.ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           SENDER: ${{ github.event.sender.login }}
-          SENDER_AVATAR: ${{ github.event.sender.avatar_url }}
-          SENDER_URL: ${{ github.event.sender.html_url }}
-          HOOK_FE: ${{ secrets.DISCORD_WEBHOOK_FE }}
-          HOOK_BE: ${{ secrets.DISCORD_WEBHOOK_BE }}
-          SPEC_MENTION: ${{ vars.DISCORD_SPEC_MENTION || '@here' }}
-          JIRA_BROWSE: https://samsik.atlassian.net/browse
+          BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          FORUM_FE: ${{ vars.DISCORD_FORUM_FE }}
+          FORUM_BE: ${{ vars.DISCORD_FORUM_BE }}
+          FORUM_SPEC: ${{ vars.DISCORD_FORUM_SPEC }}
+          USER_MAP: ${{ vars.DISCORD_USER_MAP }}
+          QUIET_HOURS: ${{ vars.DISCORD_QUIET_HOURS || '23-9' }}
           PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'SAM' }}
-        run: |
-          set -euo pipefail
-
-          FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')
-          has() { printf '%s\n' "$FILES" | grep -qE "$1"; }
-
-          # 종류
-          if has '^spec/[^/]+/epic\.md$'; then KIND="Epic 명세"; SPEC=true
-          elif has '^spec/'; then KIND="Feature 명세"; SPEC=true
-          elif [[ "$HEAD_REF" == fix/* ]]; then KIND="버그 수정"; SPEC=false
-          else KIND="Feature 개발"; SPEC=false
-          fi
-
-          # 채널: 명세·공통은 양쪽
-          TO_FE=false; TO_BE=false
-          has '^fe/' && TO_FE=true
-          has '^be/' && TO_BE=true
-          if $SPEC || { ! $TO_FE && ! $TO_BE; }; then TO_FE=true; TO_BE=true; fi
-
-          # 이벤트별 문구와 색
-          case "$EVENT:$REVIEW_STATE" in
-            pull_request_review:approved)          VERB="승인";      ICON="✅"; COLOR=2991182 ;;
-            pull_request_review:changes_requested) VERB="변경 요청"; ICON="🛠️"; COLOR=13801762 ;;
-            *)                                     VERB="리뷰 요청"; ICON="🔵"; COLOR=3899126 ;;
-          esac
-
-          TITLE="#${PR_NUMBER} ${PR_TITLE}"
-          CONTENT=""
-          MENTION_PARSE='[]'
-          if $SPEC; then
-            COLOR=15844367
-            TITLE="📜 [SPEC] ${TITLE}"
-            CONTENT="📜 **${KIND} ${VERB}** — FE·BE 모두 확인해 주세요."
-            [ "$VERB" != "리뷰 요청" ] && CONTENT="📜 **${KIND} ${VERB}**"
-            if [ "$KIND" = "Epic 명세" ] && [ "$VERB" = "리뷰 요청" ]; then
-              CONTENT="${SPEC_MENTION} ${CONTENT}"
-              MENTION_PARSE='["everyone","roles"]'
-            fi
-          fi
-
-          # 브랜치 이름에서 Jira 티켓 key
-          PATTERN="($(printf '%s' "$PROJECT_KEYS" | tr -s ' ' '|'))-[0-9]+"
-          JIRA=$(printf '%s' "$HEAD_REF" | grep -oiE "$PATTERN" | head -1 | tr '[:lower:]' '[:upper:]' || true)
-          JIRA_FIELD=$([ -n "$JIRA" ] && printf '[%s](%s/%s)' "$JIRA" "$JIRA_BROWSE" "$JIRA" || printf -- '-')
-
-          BODY=$(jq -n \
-            --arg content "$CONTENT" --argjson parse "$MENTION_PARSE" \
-            --arg title "$TITLE" --arg url "$PR_URL" --argjson color "$COLOR" \
-            --arg desc "${ICON} **${SENDER}** 님이 ${VERB}" \
-            --arg sender "$SENDER" --arg avatar "$SENDER_AVATAR" --arg senderUrl "$SENDER_URL" \
-            --arg kind "$KIND" --arg author "$PR_AUTHOR" --arg jira "$JIRA_FIELD" \
-            --arg branch "\`${HEAD_REF}\` → \`${BASE_REF}\`" \
-            '{content: $content, allowed_mentions: {parse: $parse},
-              embeds: [{title: $title, url: $url, color: $color, description: $desc,
-                author: {name: $sender, icon_url: $avatar, url: $senderUrl},
-                fields: [
-                  {name: "종류", value: $kind, inline: true},
-                  {name: "작성자", value: $author, inline: true},
-                  {name: "Jira", value: $jira, inline: true},
-                  {name: "브랜치", value: $branch}
-                ]}]}')
-
-          send() {
-            if [ -z "$2" ]; then echo "::warning::$1 디스코드 webhook이 없어 건너뜁니다."; return; fi
-            curl -sSf -X POST "$2" -H "Content-Type: application/json" -d "$BODY" >/dev/null
-            echo "$1 채널로 전송: $KIND $VERB $TITLE"
-          }
-          $TO_FE && send FE "$HOOK_FE"
-          $TO_BE && send BE "$HOOK_BE"
-          true
+        run: .github/scripts/discord-notify.sh
