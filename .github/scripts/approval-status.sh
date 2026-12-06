@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# PR의 승인 조건 충족 여부를 계산한다. spec-approval, discord-notify, review-reminder가 함께 쓴다.
-#   spec/ 변경  FE 1명 이상 + BE 1명 이상
+# PR의 승인 조건 충족 여부를 계산한다. discord-notify, review-reminder가 함께 쓴다.
+# 병합을 막지는 않는다. 알림에서 "승인 완료"와 리마인더 대상을 정하는 데만 쓴다.
+#   spec/ 변경  FE 1명 이상 + BE 1명 이상 (팀 약속)
 #   fe/ 변경    FE 1명 이상
 #   be/ 변경    BE 1명 이상
 #   그 외 공통   누구든 1명 이상
