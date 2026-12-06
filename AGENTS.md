@@ -29,6 +29,12 @@ FE와 BE가 함께 쓰는 저장소다. 사람과 AI 에이전트 모두 이 규
 - PR 제목: `SAM-n 제목`. 예: `SAM-12 로그인 화면`
 - PR 본문: 템플릿(`.github/pull_request_template.md`)을 채운다.
 
-## 명세 우선
+## 명세 우선 (Spec-Driven Development)
 
-기능 개발 전에 `spec/`에 명세를 쓰고 FE·BE가 합의한다. 구현이 명세와 달라지면 명세를 먼저 고친다.
+Spec-Driven Development(SDD) 중 spec-anchored 방식을 따른다. 명세를 버리지 않고 저장소에 남겨, 기능이 바뀌면 명세도 함께 고친다.
+
+1. 기능 개발 전에 `spec/`에 명세(무엇·왜, 비즈니스 규칙, 완료 조건)를 쓰고 FE·BE가 합의한다.
+2. 구현은 명세를 기준으로 한다. 구현 중 명세와 달라져야 하면 명세를 먼저 고친다.
+3. Ready To Deploy 전환 전에 명세의 완료 조건으로 검증한다.
+
+참고: [Understanding Spec-Driven-Development](https://martinfowler.com/articles/exploring-gen-ai/sdd-3-tools.html), [GitHub Spec Kit](https://github.github.com/spec-kit/)
