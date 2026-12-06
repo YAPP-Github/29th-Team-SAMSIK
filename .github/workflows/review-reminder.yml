@@ -1,6 +1,5 @@
-# 매일 오전 9시(KST) 열린 PR의 디스코드 스레드에
-#   1) 조용한 시간(23~9시)에 알림 없이 보낸 멘션을 한 번 더 보내고
-#   2) 승인 대기가 REVIEW_REMINDER_HOURS(기본 24시간) 이상이면 리뷰 리마인더를 남긴다.
+# 매일 오전 9시(KST) 열린 PR 중 승인 대기가 REVIEW_REMINDER_HOURS(기본 24시간) 이상인 PR의
+# 디스코드 스레드에 리뷰 리마인더를 남긴다.
 # 규칙: .github/scripts/review-reminder.sh
 name: Review reminder
 
