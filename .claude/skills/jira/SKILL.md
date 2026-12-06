@@ -1,6 +1,6 @@
 ---
 name: jira
-description: 삼식이 Jira(SAM 프로젝트)에서 티켓을 만들고, 작업을 시작하고(담당자 지정과 브랜치 생성), 상태를 옮기고, QA가 끝난 티켓을 검증해 Ready To Deploy로 넘긴다. "티켓 만들어", "지라 이슈 생성", "SAM-12 작업 시작", "브랜치 따줘", "이거 RTD로", "QA 끝난 거 배포 대기로", "상태 바꿔" 같은 요청이나, 티켓 key 없이 작업을 시작하려는 상황이면 이 스킬을 쓴다.
+description: 삼식이 Jira(SAM 프로젝트)에서 티켓을 만들고, 작업을 시작하고(담당자 지정과 브랜치 생성), 상태를 옮기고, QA가 끝난 티켓을 검증해 Ready To Deploy로 넘긴다. "티켓 만들어", "지라 이슈 생성", "SAM-30 작업 시작", "브랜치 따줘", "이거 RTD로", "QA 끝난 거 배포 대기로", "상태 바꿔" 같은 요청이나, 티켓 key 없이 작업을 시작하려는 상황이면 이 스킬을 쓴다.
 ---
 
 # Jira 작업
@@ -36,12 +36,11 @@ description: 삼식이 Jira(SAM 프로젝트)에서 티켓을 만들고, 작업�
 ## 2. 작업 시작
 
 1. 티켓 담당자를 현재 사용자로 지정한다 (이미 본인이면 건너뜀).
-2. 최신 main에서 브랜치를 만든다. 이름에 key가 반드시 들어가야 Jira가 In Dev로 옮긴다.
+2. 최신 main에서 `SAM-n-짧은-영문-이름` 브랜치를 만든다. key가 있어야 Jira가 In Dev로 옮긴다. 작업 종류(feat, fix)는 브랜치가 아니라 커밋에 쓴다.
    ```
-   git fetch origin && git switch -c <접두어>/SAM-12-<짧은-영문-이름> origin/main
+   git fetch origin && git switch -c SAM-30-login origin/main
    git push -u origin HEAD
    ```
-   브랜치 접두어는 팀이 정한 것을 따른다. 정해지지 않았으면 기능은 `feat/`, 버그는 `fix/`를 쓴다 (`fix/`는 디스코드에 "버그 수정"으로 표시된다).
    함께 출시할 기능이면 `epic/SAM-n-...` 브랜치에서 딴다.
 3. 원격에 push된 뒤 티켓이 In Dev로 바뀌었는지 확인한다.
 
@@ -53,7 +52,7 @@ description: 삼식이 Jira(SAM 프로젝트)에서 티켓을 만들고, 작업�
 |---|---|
 | → In Dev | 브랜치 생성 시 자동 |
 | → Code Review | PR 등록 시 자동 |
-| → Ready For QA | PR 병합 시 자동 (Spec은 바로 Done) |
+| → Ready For QA | PR 병합 시 자동. `fe/`·`be/` 앱 코드를 바꾸지 않은 PR(명세, CI, 스킬, 문서)은 바로 Done |
 | Ready For QA → Ready To Deploy | **검증 후 이 스킬** (아래 4번) |
 | Ready To Deploy → Done | 배포 시 (배포 자동화 전까지는 수동) |
 

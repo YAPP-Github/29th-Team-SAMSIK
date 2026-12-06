@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 커밋 메시지 앞에 브랜치 이름의 티켓 key(SAM-n)를 붙인다.  예: feat/SAM-12-login → "SAM-12 feat: …"
+# 커밋 메시지 앞에 브랜치 이름의 티켓 key(SAM-n)를 붙인다.  예: SAM-30-login → "SAM-30 feat: …"
 # 이미 key로 시작하거나, merge·squash·amend 메시지거나, 브랜치에 key가 없으면 그대로 둔다.
 # 켜기 (클론마다 한 번): git config core.hooksPath .githooks
 MSG_FILE=$1; SOURCE=${2:-}

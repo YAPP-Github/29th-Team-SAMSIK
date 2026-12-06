@@ -14,14 +14,14 @@ description: 삼식이 저장소의 spec/ 아래에 Epic 명세나 Feature 명�
 ## 순서
 
 1. **Jira key 확인**
-   - Epic 명세: Epic 티켓 key (예: `SAM-6`)
-   - Feature 명세: 그 Feature의 Spec 티켓 key (예: `SAM-12`)와 상위 Epic key
+   - Epic 명세: Epic 티켓 key (예: `SAM-40`)
+   - Feature 명세: 그 Feature의 Spec 티켓 key (예: `SAM-41`)와 상위 Epic key
    - 티켓이 없으면 `jira` 스킬로 먼저 만들자고 제안한다. key 없이 파일을 만들지 않는다.
 
 2. **위치와 이름 정하기**
    ```
-   spec/SAM-6-dev-env/epic.md          Epic 명세 (폴더 = Epic key + 짧은 영문 이름)
-   spec/SAM-6-dev-env/SAM-12-login.md  Feature 명세 (파일 = Spec key + 짧은 영문 이름)
+   spec/SAM-40-signup/epic.md          Epic 명세 (폴더 = Epic key + 짧은 영문 이름)
+   spec/SAM-40-signup/SAM-41-terms.md  Feature 명세 (파일 = Spec key + 짧은 영문 이름)
    ```
    Epic 폴더가 이미 있으면 그 안에 만든다. 영문 이름은 소문자와 `-`로 2~3단어.
 
