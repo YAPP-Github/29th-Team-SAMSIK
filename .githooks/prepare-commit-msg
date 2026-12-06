@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# 커밋 메시지 앞에 브랜치 이름의 티켓 key(SAM-n)를 붙인다.  예: SAM-30-login → "SAM-30 feat: …"
+# 이미 key로 시작하거나, merge·squash·amend 메시지거나, 브랜치에 key가 없으면 그대로 둔다.
+# 켜기 (클론마다 한 번): git config core.hooksPath .githooks
+MSG_FILE=$1; SOURCE=${2:-}
+case "$SOURCE" in merge|squash|commit) exit 0 ;; esac
+
+BRANCH=$(git symbolic-ref --short HEAD 2>/dev/null) || exit 0
+KEY=$(printf '%s' "$BRANCH" | grep -oiE '(^|[^A-Za-z])SAM-[0-9]+' | grep -oiE 'SAM-[0-9]+' | head -1 | tr '[:lower:]' '[:upper:]')
+[ -z "$KEY" ] && exit 0
+
+FIRST=$(grep -v '^#' "$MSG_FILE" | head -1)
+printf '%s' "$FIRST" | grep -qiE '^SAM-[0-9]+' && exit 0
+
+TMP=$(mktemp)
+{ printf '%s ' "$KEY"; cat "$MSG_FILE"; } > "$TMP" && mv "$TMP" "$MSG_FILE"
