@@ -4,9 +4,9 @@
 #   변경 요청          수정 요청 태그, 작성자 멘션
 #   수정 요청 뒤 커밋   리뷰 중 태그, 변경 요청한 리뷰어 멘션
 #   승인              승인 조건이 이번 승인으로 처음 채워졌을 때만 승인됨 태그, 작성자 멘션
-#   병합·닫힘          카드 수정, 병합됨/닫힘 태그, 스레드 닫기(보관)
+#   병합·닫힘          카드 수정, 병합됨/닫힘 태그, 스레드 닫기(보관). 메시지는 남기지 않음
 #   다시 열림          스레드 다시 열기, 리뷰 중 태그, 리뷰어 멘션
-# 조용한 시간(기본 23~9시 KST)에는 알림 없이 보내고, 9시 작업(review-reminder.sh)이 다시 멘션한다.
+# 조용한 시간(기본 23~9시 KST)에는 알림 없이 보낸다. 멘션 배지는 남아 아침에 확인할 수 있다.
 # 입력(env): discord-lib.sh 입력 + EVENT, ACTION, REVIEW_STATE, MERGED, PR_NUMBER, PR_TITLE, PR_URL,
 #            PR_AUTHOR, PR_AUTHOR_AVATAR, HEAD_REF, BASE_REF, BASE_SHA, HEAD_SHA, SENDER
 set -euo pipefail
@@ -16,7 +16,7 @@ source "$DIR/discord-lib.sh"
 if [ -z "${BOT_TOKEN:-}" ]; then echo "::warning::DISCORD_BOT_TOKEN이 없어 건너뜁니다."; exit 0; fi
 
 STATUS=$("$DIR/approval-status.sh")
-KIND=$(decide_kind "$STATUS" "$HEAD_REF")
+KIND=$(decide_kind "$STATUS")
 SPEC=$(get spec "$STATUS")
 JIRA=$(jira_key "$HEAD_REF $PR_TITLE")
 LINE=$(state_comment "$PR_NUMBER")
@@ -69,7 +69,6 @@ create_thread() { # 포럼 글 생성 + PR 댓글에 저장
   guild=$(printf '%s' "$resp" | jq -r '.guild_id')
   gh api "repos/$REPO/issues/$PR_NUMBER/comments" -f body="💬 디스코드 스레드: https://discord.com/channels/$guild/$THREAD
 <!-- $MARKER forum=$FORUM thread=$THREAD message=$MESSAGE -->" >/dev/null
-  [ "$flags" != 0 ] && remember_quiet "$PR_NUMBER" "$ids"
   echo "$FORUM 포럼에 글 생성: $name"
 }
 ensure_thread() { [ -n "$THREAD" ] || create_thread; }
@@ -117,7 +116,6 @@ case "$EVENT:${ACTION:-}:${REVIEW_STATE:-}" in
   pull_request:closed:*)
     [ -z "$THREAD" ] && { echo "스레드 없음: 건너뜀"; exit 0; }
     if [ "$MERGED" = true ]; then TAG=$TAG_MERGED; else TAG=$TAG_CLOSED; fi
-    post_in_thread "$THREAD" "**$(tag_label "$FORUM_ID" "$TAG")** (\`$SENDER\`)" ""
     update_card "$TAG"
     set_tag "$THREAD" "$FORUM_ID" "$TAG"
     archive_thread "$THREAD"

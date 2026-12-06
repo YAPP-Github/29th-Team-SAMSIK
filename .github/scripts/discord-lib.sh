@@ -32,12 +32,13 @@ decide_forum() { # $1=STATUS
 }
 
 # 종류 표시: Epic 명세 / Feature 명세 / 버그 수정 / Feature 개발
-decide_kind() { # $1=STATUS $2=head_ref
-  if [ "$(get epic_spec "$1")" = true ]; then echo "Epic 명세"
-  elif [ "$(get spec "$1")" = true ]; then echo "Feature 명세"
-  elif [[ "$2" == fix/* ]]; then echo "버그 수정"
-  else echo "Feature 개발"
-  fi
+decide_kind() { # $1=STATUS. 버그 수정 = PR 커밋 종류가 모두 fix (예: "SAM-30 fix: …", merge 커밋 제외)
+  if [ "$(get epic_spec "$1")" = true ]; then echo "Epic 명세"; return; fi
+  if [ "$(get spec "$1")" = true ]; then echo "Feature 명세"; return; fi
+  local types
+  types=$(gh api "repos/$REPO/pulls/$PR_NUMBER/commits" --paginate --jq '.[].commit.message | split("\n")[0]' 2>/dev/null \
+    | grep -v '^Merge ' | sed -nE 's/^([A-Za-z]+-[0-9]+ )?([a-z]+):.*/\2/p' | sort -u || true)
+  if [ "$types" = fix ]; then echo "버그 수정"; else echo "Feature 개발"; fi
 }
 
 discord_id() { # github 아이디 → 디스코드 ID (없으면 빈 값)
@@ -106,33 +107,17 @@ current_tag() { # $1=thread $2=forum → 지금 붙은 태그 이름
 archive_thread() { discord PATCH "/channels/$1" '{"archived": true}' >/dev/null; }
 
 # ---- PR 댓글에 저장한 스레드 정보 ----
-# <!-- discord-thread forum=FE thread=123 message=123 quiet=id1,id2 -->
+# <!-- discord-thread forum=FE thread=123 message=123 -->
 state_comment() { # $1=PR 번호 → "댓글ID<TAB>본문" 한 줄
   gh api "repos/$REPO/issues/$1/comments" --paginate \
     --jq ".[] | select(.body | contains(\"<!-- $MARKER\")) | [.id, .body] | @tsv" | head -1
 }
 state_get() { { printf '%s' "$1" | grep -o "<!-- $MARKER [^>]*-->" || true; } | tr ' ' '\n' | sed -n "s/^$2=//p"; }
 
-# 조용한 시간에 보낸 멘션을 저장해 두었다가 9시 작업이 다시 멘션한다
-remember_quiet() { # $1=PR 번호 $2=디스코드 ID 쉼표 목록
-  [ -z "$2" ] && return 0
-  local line cid body old new
-  line=$(state_comment "$1"); [ -z "$line" ] && return 0
-  cid=${line%%$'\t'*}; body=$(gh api "repos/$REPO/issues/comments/$cid" --jq .body)
-  old=$(state_get "$body" quiet)
-  new=$(printf '%s,%s' "$old" "$2" | tr ',' '\n' | grep . | sort -u | paste -sd, -)
-  body=$(printf '%s' "$body" | sed -E "s/ quiet=[^ ]*//; s/ -->/ quiet=$new -->/")
-  gh api -X PATCH "repos/$REPO/issues/comments/$cid" -f body="$body" >/dev/null
-}
-clear_quiet() { # $1=댓글 ID
-  local body; body=$(gh api "repos/$REPO/issues/comments/$1" --jq .body)
-  gh api -X PATCH "repos/$REPO/issues/comments/$1" -f body="$(printf '%s' "$body" | sed -E 's/ quiet=[^ ]*//')" >/dev/null
-}
-
-# 스레드에 메시지. 조용한 시간이면 알림 없이 보내고 멘션을 기억해 둔다.
+# 스레드에 메시지. 조용한 시간이면 알림 없이 보낸다 (멘션 배지는 남는다).
 post_in_thread() { # $1=thread $2=content $3=디스코드 ID 쉼표 목록 [$4=PR 번호] [$5=embed json]
   local flags=0
-  if is_quiet && [ -n "$3" ]; then flags=$SUPPRESS_NOTIFICATIONS; [ -n "${4:-}" ] && remember_quiet "$4" "$3"; fi
+  if is_quiet && [ -n "$3" ]; then flags=$SUPPRESS_NOTIFICATIONS; fi
   discord POST "/channels/$1/messages" "$(jq -nc --arg c "$2" --argjson u "$(ids_json "$3")" --argjson f "$flags" \
     --argjson e "${5:-null}" '{content: $c, flags: $f, allowed_mentions: {users: $u}} + (if $e == null then {} else {embeds: [$e]} end)')" >/dev/null
 }

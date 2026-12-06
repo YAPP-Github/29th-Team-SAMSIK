@@ -10,7 +10,7 @@ name: Discord notify
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, synchronize, closed]
-    branches: [main, 'epic/**']
+    branches-ignore: [int]   # int는 PR 없이 직접 병합. Stacked PR(작업 브랜치 대상)도 알림
   pull_request_review:
     types: [submitted]
 

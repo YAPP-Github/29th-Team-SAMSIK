@@ -1,9 +1,10 @@
 # 브랜치·PR 이벤트를 Jira Automation Incoming webhook으로 전달해 티켓 상태를 옮긴다.
 #   브랜치 push        → JIRA_HOOK_BRANCH     (Jira 규칙: Todo/Backlog → In Dev)
 #   PR 생성            → JIRA_HOOK_PR_OPENED  (Jira 규칙: Todo/Backlog/In Dev → Code Review)
-#   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: Code Review → Ready For QA)
+#   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: 앱 코드 변경이면 Ready For QA, 아니면 Done)
+#   앱 코드 = fe/·be/ 아래 파일 중 .md와 .claude/를 뺀 것. 명세·CI·스킬·문서만 바꾼 PR은 배포할 게 없어 바로 Done.
 # 상태 판단(조건)은 Jira 규칙에 두고, 여기서는 이벤트 구분과 티켓 key 추출만 한다.
-# 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: feat/SAM-12-login
+# 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: SAM-30-login
 name: Jira sync
 
 on:
@@ -13,7 +14,8 @@ on:
     # main 또는 epic/* 로 가는 PR만 상태를 옮긴다. int(개발 서버용) 병합은 무시.
     branches: [main, 'epic/**']
 
-permissions: {}
+permissions:
+  pull-requests: read   # 병합 PR의 바뀐 파일 목록 조회
 
 jobs:
   notify:
@@ -33,6 +35,9 @@ jobs:
           BRANCH_REF: ${{ github.event.ref }}
           HEAD_REF: ${{ github.head_ref }}
           PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
           # 필요한 secret만 이름으로 지정한다. toJSON(secrets)로 전체를 넘기면 public repo에서
           # GitHub가 악성 workflow로 의심해 실행을 막는다.
           URL_BRANCH: ${{ secrets.JIRA_HOOK_BRANCH }}
@@ -52,7 +57,7 @@ jobs:
             SRC="$HEAD_REF $PR_TITLE"; HOOK="PR_OPENED"
           fi
 
-          # 대소문자 구분 없이 찾고, 중복 제거 후 대문자로 맞춘다 (feat/sam-12 → SAM-12)
+          # 대소문자 구분 없이 찾고, 중복 제거 후 대문자로 맞춘다 (sam-30-login → SAM-30)
           PATTERN="($(printf '%s' "$PROJECT_KEYS" | tr -s ' ' '|'))-[0-9]+"
           KEYS=$(printf '%s' "$SRC" | grep -oiE "(^|[^A-Za-z])${PATTERN}" | grep -oiE "$PATTERN" | tr '[:lower:]' '[:upper:]' | sort -u || true)
           if [ -z "$KEYS" ]; then
@@ -70,7 +75,16 @@ jobs:
             exit 0
           fi
 
-          BODY=$(printf '%s\n' $KEYS | jq -R . | jq -sc '{issues: .}')
+          # 병합이면 앱 코드 변경 여부를 함께 보낸다 (Jira 규칙에서 {{webhookData.appCode}}로 읽음)
+          APP_CODE=true
+          if [ "$HOOK" = "PR_MERGED" ]; then
+            # 목록을 못 받으면 안전하게 앱 코드로 본다 (Ready For QA에 남음)
+            if FILES=$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename') && [ -n "$FILES" ] && ! printf '%s\n' "$FILES" | grep -E '^(fe|be)/' | grep -vE '\.md$|^(fe|be)/\.claude/' | grep -q .; then
+              APP_CODE=false
+            fi
+          fi
+
+          BODY=$(printf '%s\n' $KEYS | jq -R . | jq -sc --argjson app "$APP_CODE" '{issues: ., appCode: $app}')
           echo "Jira(${HOOK})로 전달: $BODY"
           curl -sSf -X POST "$URL" \
             -H "Content-Type: application/json" \
