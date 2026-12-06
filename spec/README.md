@@ -7,9 +7,9 @@ FE와 BE가 구현 전에 합의하는 문서다. PRD를 바탕으로 Epic과 Fe
 ```
 spec/
 ├─ _templates/           epic.md, feature.md
-└─ SAM-6-dev-env/        Epic 하나 = 폴더 하나 (Jira Epic key + 짧은 영문 이름)
+└─ SAM-40-signup/        Epic 하나 = 폴더 하나 (Jira Epic key + 짧은 영문 이름)
    ├─ epic.md            Epic 명세
-   └─ SAM-12-login.md    Feature 명세 (Jira Spec 티켓 key + 짧은 영문 이름)
+   └─ SAM-41-terms.md    Feature 명세 (Jira Spec 티켓 key + 짧은 영문 이름)
 ```
 
 - Epic 폴더와 Feature 파일 이름은 Jira key로 시작한다.
