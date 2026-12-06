@@ -1,0 +1,85 @@
+# FE PR 필수 검사: fe/에서 lint, 포맷 확인, 타입 검사, 정적 빌드를 돌린다. (main 규칙의 필수 체크)
+# 대상 브랜치를 가리지 않고 모든 PR에서 돈다. 다른 작업 브랜치에 쌓은 PR도 검사한다. int는 PR 없이 병합한다.
+# fe/와 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
+# (paths 필터로 workflow를 아예 안 돌리면 체크가 "대기 중"으로 남아 병합이 막힌다)
+# 커밋 hook은 우회할 수 있고 Next 16은 빌드 때 lint를 돌리지 않아서 CI가 최종 방어선이다.
+name: FE CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: fe-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  fe-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: fe
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect fe/ changes
+        id: changes
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(fe/|\.github/workflows/fe-ci\.yml$)'; then
+            echo "fe=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fe/ 변경 없음: 통과"
+            echo "fe=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # fe/mise.toml의 Node, pnpm 버전을 그대로 쓴다 (로컬과 같은 버전)
+      - if: steps.changes.outputs.fe == 'true'
+        uses: jdx/mise-action@v5
+        with:
+          working_directory: fe
+          cache: true
+
+      - name: Get pnpm store path
+        if: steps.changes.outputs.fe == 'true'
+        id: pnpm-store
+        run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache pnpm store
+        if: steps.changes.outputs.fe == 'true'
+        uses: actions/cache@v6
+        with:
+          path: ${{ steps.pnpm-store.outputs.path }}
+          key: pnpm-${{ runner.os }}-${{ hashFiles('fe/pnpm-lock.yaml') }}
+          restore-keys: pnpm-${{ runner.os }}-
+
+      - if: steps.changes.outputs.fe == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        if: steps.changes.outputs.fe == 'true'
+        run: pnpm lint
+
+      - name: Format
+        if: steps.changes.outputs.fe == 'true'
+        run: pnpm format:check
+
+      - name: Typecheck
+        if: steps.changes.outputs.fe == 'true'
+        run: pnpm typecheck
+
+      - name: Build
+        if: steps.changes.outputs.fe == 'true'
+        run: pnpm build
+        env:
+          NEXT_TELEMETRY_DISABLED: 1
