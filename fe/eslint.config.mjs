@@ -23,7 +23,7 @@ const eslintConfig = defineConfig([
   // Prettier와 겹치는 서식 규칙을 끈다. 항상 마지막에 둔다.
   prettier,
 
-  globalIgnores([".next/**", "out/**", "build/**", "next-env.d.ts", "src/lib/api/generated/**"]),
+  globalIgnores([".next/**", "out/**", "next-env.d.ts"]),
 ]);
 
 export default eslintConfig;
