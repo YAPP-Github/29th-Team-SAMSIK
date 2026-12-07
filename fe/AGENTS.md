@@ -7,7 +7,11 @@
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · pnpm
 
-데이터 요청, 폼, 전역 상태 도구는 ADR에서 정했고, 처음 쓰는 기능 PR에서 코드와 규칙을 함께 추가한다.
+아래 도구는 처음 쓰는 기능 PR에서 설치한다.
+
+- 서버 데이터: TanStack Query
+- 폼: React Hook Form + zod
+- 여러 화면이 공유하는 클라이언트 상태: Zustand
 
 ## 렌더링
 
@@ -52,9 +56,11 @@ src/
 - 필드가 서로 독립적이면 필드 단위로 검증한다.
 - 필드끼리 의존하거나(비밀번호 확인), 하나의 기능이거나(결제), 단계별 폼이면 zod 스키마 하나로 모은다.
 
-### 값 전달: 조합 먼저, Context는 마지막
+### 상태와 값 전달: 상태는 종류마다 한 곳에
 
-- props가 깊어지면 `children` 조합으로 먼저 푼다. 그래도 안 되면 Context를 쓴다.
+- 서버 데이터는 TanStack Query가 관리한다. 다른 상태로 복사하지 않는다.
+- 여러 화면이 공유하는 클라이언트 상태는 Zustand로 둔다. store는 모듈 전역이 아니라 Provider 안에서 만든다(정적 빌드에서 페이지 사이에 상태가 섞이지 않게).
+- 한 영역 안에서 값을 내려줄 때는 `children` 조합으로 먼저 풀고, 그래도 안 되면 Context를 쓴다. 자주 바뀌는 값을 여러 컴포넌트가 나눠 읽으면 Context에 Zustand store를 실어 보낸다.
 - `items`, `onConfirm`처럼 컴포넌트의 역할을 드러내는 props는 그대로 전달한다.
 
 ## 작업을 마치기 전에
