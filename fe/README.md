@@ -1,4 +1,4 @@
-# 삼식이 웹 (FE)
+# FE
 
 Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱이다. 브랜치, 커밋, PR 규칙은 루트 [AGENTS.md](../AGENTS.md)를 따른다.
 
