@@ -4,7 +4,7 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 
 ## 시작하기
 
-1. [mise](https://mise.jdx.dev)를 설치한다. Node와 pnpm 버전은 `mise.toml`이 정한다.
+1. [mise](https://mise.jdx.dev)를 설치한다(권장). Node와 pnpm 버전은 `mise.toml`이 정한다. mise를 쓰지 않으면 같은 버전(Node 26, pnpm 12)을 직접 맞추고 2번에서 `mise install`을 건너뛴다.
 
    ```sh
    brew install mise
