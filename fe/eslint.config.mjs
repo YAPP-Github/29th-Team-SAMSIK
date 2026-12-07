@@ -3,6 +3,14 @@ import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import betterTailwind from "eslint-plugin-better-tailwindcss";
 import prettier from "eslint-config-prettier/flat";
+import { existsSync, readdirSync } from "node:fs";
+
+// 도메인 목록: src/domains 아래 폴더 이름
+const domains = existsSync("src/domains")
+  ? readdirSync("src/domains", { withFileTypes: true })
+      .filter((d) => d.isDirectory())
+      .map((d) => d.name)
+  : [];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -28,6 +36,34 @@ const eslintConfig = defineConfig([
             {
               pattern: "\\[[^\\]]*\\](\\/[^:]*)?$",
               message: "임의 값 대신 globals.css @theme의 토큰을 쓰세요.",
+            },
+          ],
+        },
+      ],
+    },
+  },
+
+  // 의존 방향 (fe/AGENTS.md "코드 원칙")
+  // - 도메인은 다른 도메인을 import하지 않는다.
+  // - 여러 도메인이 같이 쓰는 코드(src/ 최상위)는 도메인을 import하지 않는다. 도메인을 조합하는 곳은 src/app이다.
+  {
+    files: ["src/**/*.{ts,tsx}"],
+    rules: {
+      "import/no-restricted-paths": [
+        "error",
+        {
+          zones: [
+            ...domains.map((name) => ({
+              target: `./src/domains/${name}`,
+              from: "./src/domains",
+              except: [`./${name}`],
+              message:
+                "다른 도메인을 import하지 않습니다. 같이 쓰는 코드는 src/ 최상위로 옮기세요.",
+            })),
+            {
+              target: ["./src/!(app|domains)/**/*"],
+              from: "./src/domains",
+              message: "공통 코드는 도메인을 import하지 않습니다.",
             },
           ],
         },
