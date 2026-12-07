@@ -9,9 +9,9 @@ FE와 BE가 함께 쓰는 저장소다. 사람과 AI 에이전트 모두 이 규
 | `spec/` | FE·BE가 합의하는 명세. 작성 규칙은 `spec/README.md` | FE 1명 + BE 1명 승인 |
 | `fe/` | FE 앱. 내부 구조는 FE가 정한다 | FE 1명 승인 |
 | `be/` | BE 앱. 내부 구조는 BE가 정한다 | BE 1명 승인 |
-| `.claude/skills/` | 공통 스킬 | 4명 중 1명 승인 |
+| `.claude/skills/` | 공통 스킬 | 작성자가 지정한 1명 승인 |
 | `fe/.claude/skills/`, `be/.claude/skills/` | FE·BE 전용 스킬 | 각 파트 1명 승인 |
-| `.github/` | CI, 자동화, 코드 오너 | 4명 중 1명 승인 |
+| `.github/` | CI, 자동화, 코드 오너 | 작성자가 지정한 1명 승인 |
 
 ## 작업 흐름
 
@@ -19,6 +19,8 @@ FE와 BE가 함께 쓰는 저장소다. 사람과 AI 에이전트 모두 이 규
 2. main에서 `SAM-n-짧은-이름` 브랜치를 만든다. 예: `SAM-30-login`
 3. 커밋하고 main으로 PR을 올린다. 함께 출시할 기능은 `epic/SAM-n-...` 브랜치로 모았다가 main으로 올린다.
 4. 코드 오너 승인 뒤 merge commit으로 병합한다.
+
+공통 파일(`fe/`·`be/`·`spec/` 밖)은 코드 오너가 없어 리뷰 요청이 자동으로 가지 않는다. 이런 PR은 Draft로 열고 리뷰어를 지정한 뒤 Ready for review로 바꾼다. 디스코드 멘션은 Ready로 바꿀 때 지정된 리뷰어에게 간다.
 
 개발 서버 확인은 `int` 브랜치에 언제든 병합한다. `int`는 main으로 병합하지 않는다.
 

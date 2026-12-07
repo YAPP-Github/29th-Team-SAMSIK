@@ -1,8 +1,7 @@
 # 마지막으로 일치하는 줄이 적용된다.
 # 디스코드 알림도 이 파일(PR의 base 기준)의 /fe/, /be/ 줄에서 FE·BE 담당자를 읽는다.
 
-# 공통 파일: FE·BE 누구든
-*        @hin6150 @swallowedB @geonjunk @Neo1228
+# fe/·be/·spec/ 밖의 공통 파일은 코드 오너가 없다. 작성자가 리뷰어를 직접 지정한다 (AGENTS.md).
 
 /fe/     @hin6150 @swallowedB
 /be/     @geonjunk @Neo1228
