@@ -1,5 +1,6 @@
 # PR 이벤트를 디스코드 포럼으로 알린다. PR 하나 = 포럼 글 하나, 상태는 포럼 태그(리뷰 중/수정 요청/승인됨/병합됨/닫힘).
-# 포럼: fe/만 → 프론트엔드, be/만 → 백엔드, 그 외(명세, FE·BE 동시, 공통 파일만) → 기획-개발-스펙
+# 포럼: fe/만 → 프론트엔드, be/만 → 백엔드, 명세·FE·BE 동시 → 기획-개발-스펙
+#       공통 파일만 → 작성자의 파트 포럼 (FE면 프론트엔드, BE면 백엔드, 둘 다 아니면 기획-개발-스펙)
 # 봇 "삼식이"의 토큰으로 디스코드 API를 호출한다. 동작과 포럼 선택 규칙: .github/scripts/discord-notify.sh
 # secrets: DISCORD_BOT_TOKEN
 # vars:    DISCORD_FORUM_FE, DISCORD_FORUM_BE, DISCORD_FORUM_SPEC (포럼 채널 ID)

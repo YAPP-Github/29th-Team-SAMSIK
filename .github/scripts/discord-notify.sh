@@ -24,7 +24,7 @@ JIRA=$(jira_key "$HEAD_REF $PR_TITLE")
 LINE=$(state_comment "$PR_NUMBER")
 BODY=${LINE#*$'\t'}
 FORUM=$(state_get "$BODY" forum); THREAD=$(state_get "$BODY" thread); MESSAGE=$(state_get "$BODY" message)
-[ -z "$FORUM" ] && FORUM=$(decide_forum "$STATUS")
+[ -z "$FORUM" ] && FORUM=$(decide_forum "$STATUS" "$PR_AUTHOR")
 FORUM_ID=$(forum_id "$FORUM")
 if [ -z "$FORUM_ID" ]; then echo "::warning::$FORUM 포럼 채널 ID(DISCORD_FORUM_$FORUM)가 없어 건너뜁니다."; exit 0; fi
 

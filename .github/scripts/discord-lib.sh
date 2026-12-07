@@ -23,10 +23,17 @@ forum_id() {
   case "$1" in FE) printf '%s' "${FORUM_FE:-}" ;; BE) printf '%s' "${FORUM_BE:-}" ;; SPEC) printf '%s' "${FORUM_SPEC:-}" ;; esac
 }
 
-# 어느 포럼에 올릴지: fe/만 → FE, be/만 → BE, 그 외(명세, FE·BE 동시 변경, 공통 파일만) → SPEC
-decide_forum() { # $1=STATUS
-  if [ "$(get spec "$1")" != true ] && [ "$(get has_fe "$1")" = true ] && [ "$(get has_be "$1")" != true ]; then echo FE
-  elif [ "$(get spec "$1")" != true ] && [ "$(get has_be "$1")" = true ] && [ "$(get has_fe "$1")" != true ]; then echo BE
+# 어느 포럼에 올릴지
+#   fe/만 → FE, be/만 → BE, spec/ 변경 또는 fe/·be/ 동시 변경 → SPEC
+#   공통 파일만(fe/·be/·spec/ 밖) → 작성자의 파트. FE 담당이면 FE, BE 담당이면 BE, 둘 다 아니면 SPEC
+decide_forum() { # $1=STATUS $2=작성자
+  local fe be
+  fe=$(get has_fe "$1"); be=$(get has_be "$1")
+  if [ "$(get spec "$1")" = true ] || { [ "$fe" = true ] && [ "$be" = true ]; }; then echo SPEC
+  elif [ "$fe" = true ]; then echo FE
+  elif [ "$be" = true ]; then echo BE
+  elif in_list "$2" "$(get fe_owners "$1")"; then echo FE
+  elif in_list "$2" "$(get be_owners "$1")"; then echo BE
   else echo SPEC
   fi
 }
