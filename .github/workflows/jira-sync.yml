@@ -1,7 +1,10 @@
 # 브랜치·PR 이벤트를 Jira Automation Incoming webhook으로 전달해 티켓 상태를 옮긴다.
 #   브랜치 push        → JIRA_HOOK_BRANCH     (Jira 규칙: Todo/Backlog → In Dev)
-#   PR 생성            → JIRA_HOOK_PR_OPENED  (Jira 규칙: Todo/Backlog/In Dev → Code Review)
+#   PR 리뷰 준비       → JIRA_HOOK_PR_OPENED  (Jira 규칙: Todo/Backlog/In Dev → Code Review)
+#                        Draft가 아닌 PR이 열리거나, Draft가 Ready로 바뀔 때. 대상 브랜치는 가리지 않는다(쌓인 PR 포함).
 #   PR 병합            → JIRA_HOOK_PR_MERGED  (Jira 규칙: 앱 코드 변경이면 Ready For QA, 아니면 Done)
+#                        main 또는 epic/* 로 병합될 때만. 쌓인 PR이 작업 브랜치로 병합되면 코드가 아직 main에 없다.
+#   int는 PR 없이 로컬에서 병합하므로 PR 이벤트가 생기지 않는다.
 #   앱 코드 = fe/·be/ 아래 파일 중 .md와 .claude/를 뺀 것. 명세·CI·스킬·문서만 바꾼 PR은 배포할 게 없어 바로 Done.
 # 상태 판단(조건)은 Jira 규칙에 두고, 여기서는 이벤트 구분과 티켓 key 추출만 한다.
 # 티켓 key는 브랜치 이름과 PR 제목에서 찾는다. 예: SAM-30-login
@@ -10,9 +13,7 @@ name: Jira sync
 on:
   create:
   pull_request:
-    types: [opened, reopened, closed]
-    # main 또는 epic/* 로 가는 PR만 상태를 옮긴다. int(개발 서버용) 병합은 무시.
-    branches: [main, 'epic/**']
+    types: [opened, reopened, ready_for_review, closed]
 
 permissions:
   pull-requests: read   # 병합 PR의 바뀐 파일 목록 조회
@@ -21,8 +22,11 @@ jobs:
   notify:
     if: >-
       (github.event_name == 'create' && github.event.ref_type == 'branch') ||
-      (github.event_name == 'pull_request' &&
-        (github.event.action != 'closed' || github.event.pull_request.merged == true))
+      (github.event_name == 'pull_request' && github.event.action != 'closed' &&
+        github.event.pull_request.draft == false) ||
+      (github.event_name == 'pull_request' && github.event.action == 'closed' &&
+        github.event.pull_request.merged == true &&
+        (github.event.pull_request.base.ref == 'main' || startsWith(github.event.pull_request.base.ref, 'epic/')))
     runs-on: ubuntu-latest
     steps:
       - name: Send to Jira
