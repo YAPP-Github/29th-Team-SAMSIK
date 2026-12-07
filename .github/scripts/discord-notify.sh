@@ -58,7 +58,7 @@ reviewers() {
 create_thread() { # 포럼 글 생성 + PR 댓글에 저장
   local who ids content name tag flags=0 resp guild
   who=$(reviewers); ids=$(mention_ids "$who")
-  content="👀 **리뷰 요청** $(mentions "$who")"
+  content="🙋 **리뷰 요청** $(mentions "$who")"
   [ "$SPEC" = true ] && content="📜 **${KIND} 합의 요청**: FE·BE 모두 확인해 주세요. $(mentions "$who")"
   # 기획 등 참고할 사람: 명세 PR 첫 글에만, 리뷰어·작성자와 겹치면 빼고
   local watchers=""
@@ -87,7 +87,7 @@ case "$EVENT:${ACTION:-}:${REVIEW_STATE:-}" in
   pull_request:opened:*|pull_request:ready_for_review:*)
     if [ -z "$THREAD" ]; then create_thread; exit 0; fi
     WHO=$(reviewers)
-    post_in_thread "$THREAD" "👀 **리뷰 요청** $(mentions "$WHO")" "$(mention_ids "$WHO")" "$PR_NUMBER"
+    post_in_thread "$THREAD" "🙋 **리뷰 요청** $(mentions "$WHO")" "$(mention_ids "$WHO")" "$PR_NUMBER"
     ;;
   pull_request:reopened:*)
     if [ -z "$THREAD" ]; then create_thread; exit 0; fi
