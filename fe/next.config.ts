@@ -8,7 +8,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
-  // next dev가 AGENTS.md에 넣는 업그레이드 안내 블록을 끈다. Next 업그레이드는 별도 PR로 판단한다.
+  // AI 에이전트에게 Next 업그레이드(기본값: 보안 업데이트)를 권하는 AGENTS.md 안내를 끈다.
+  // Next 업데이트 자체를 막지는 않는다. 업그레이드는 사람이 별도 PR로 판단한다.
   experimental: { agentUpgrade: false },
   turbopack: {
     rules: {
