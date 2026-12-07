@@ -23,16 +23,6 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · p
 - 토큰이 필요하면 임의 값(`bg-[#123456]`)으로 우회하지 말고 PD와 정해서 `@theme`에 추가한다.
 - Dialog, Select처럼 동작이 어려운 컴포넌트는 직접 만들지 말고 headless 라이브러리를 붙인다(팀과 먼저 상의).
 
-## 폴더
-
-```
-src/
-  app/             라우트, 레이아웃
-  features/<기능>/ 기능별 컴포넌트, 스키마, 훅
-  components/      여러 기능이 같이 쓰는 UI
-  lib/             여러 기능이 같이 쓰는 코드
-```
-
 ## 작업을 마치기 전에
 
 - 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건)를 먼저 읽고 시작한다.
