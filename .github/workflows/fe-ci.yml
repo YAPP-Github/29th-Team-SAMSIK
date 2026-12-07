@@ -36,10 +36,11 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          if git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(fe/|\.github/workflows/fe-ci\.yml$)'; then
+          # fe/ 앱(package.json)이 아직 없으면 검사할 것이 없다
+          if [ -f fe/package.json ] && git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(fe/|\.github/workflows/fe-ci\.yml$)'; then
             echo "fe=true" >> "$GITHUB_OUTPUT"
           else
-            echo "fe/ 변경 없음: 통과"
+            echo "fe/ 변경 없음 또는 fe/ 앱 없음: 통과"
             echo "fe=false" >> "$GITHUB_OUTPUT"
           fi
 
