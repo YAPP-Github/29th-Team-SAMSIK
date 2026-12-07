@@ -8,6 +8,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
+  // next dev가 AGENTS.md에 넣는 업그레이드 안내 블록을 끈다. Next 업그레이드는 별도 PR로 판단한다.
+  experimental: { agentUpgrade: false },
   turbopack: {
     rules: {
       "*.css": {
