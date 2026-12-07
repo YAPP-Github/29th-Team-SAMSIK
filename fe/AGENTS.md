@@ -11,10 +11,10 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · p
 
 ## 렌더링
 
-- 정적 내보내기(`output: "export"`)로 빌드해 S3 + CloudFront에 배포한다. 서버가 없다.
-- 그래서 미들웨어, Route Handler, Server Action, `cookies()`·`headers()`, 요청 시점 렌더링, 이미지 최적화는 쓰지 않는다. 쓰면 빌드가 실패한다.
-- 데이터는 클라이언트에서 가져온다.
+- 정적 내보내기(`output: "export"`)로 빌드해 S3 + CloudFront에 배포한다. 서버가 없으므로 요청이 올 때 서버에서 도는 코드는 쓸 수 없다.
+- 사용자별 데이터와 처리는 클라이언트에서 한다.
 - 빌드 때 정해지지 않는 동적 경로(`/posts/[id]`)는 만들지 않는다. 고정 경로와 쿼리(`/posts?id=1`)로 받아 클라이언트에서 처리한다.
+- 어떤 기능이 되는지 헷갈리면 `node_modules/next/dist/docs/app/guides/static-exports.md`의 "Unsupported Features"를 보고, 최종 판단은 `pnpm build`에 맡긴다.
 
 ## 스타일
 
