@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # PR 이벤트를 디스코드 포럼으로 알린다. PR 하나 = 포럼 글(스레드) 하나, 상태는 포럼 태그로 표시.
 #   PR 등록·리뷰 준비   포럼 글 생성(리뷰 중), 리뷰어 멘션, PR에 스레드 링크 댓글(스레드 정보 저장)
+#                      명세 PR이면 SPEC_WATCHERS(기획 등 참고할 사람)도 이 글에서 한 번만 멘션
 #   변경 요청          수정 요청 태그, 작성자 멘션
 #   수정 요청 뒤 커밋   리뷰 중 태그, 변경 요청한 리뷰어 멘션
 #   승인              승인 조건이 이번 승인으로 처음 채워졌을 때만 승인됨 태그, 작성자 멘션
@@ -9,6 +10,7 @@
 # 조용한 시간(기본 23~9시 KST)에는 알림 없이 보낸다. 멘션 배지는 남아 아침에 확인할 수 있다.
 # 입력(env): discord-lib.sh 입력 + EVENT, ACTION, REVIEW_STATE, MERGED, PR_NUMBER, PR_TITLE, PR_URL,
 #            PR_AUTHOR, PR_AUTHOR_AVATAR, HEAD_REF, BASE_REF, BASE_SHA, HEAD_SHA, SENDER
+#            SPEC_WATCHERS (선택, github 아이디 쉼표 목록)
 set -euo pipefail
 DIR=$(cd "$(dirname "$0")" && pwd)
 source "$DIR/discord-lib.sh"
@@ -58,6 +60,14 @@ create_thread() { # 포럼 글 생성 + PR 댓글에 저장
   who=$(reviewers); ids=$(mention_ids "$who")
   content="👀 **리뷰 요청** $(mentions "$who")"
   [ "$SPEC" = true ] && content="📜 **${KIND} 합의 요청**: FE·BE 모두 확인해 주세요. $(mentions "$who")"
+  # 기획 등 참고할 사람: 명세 PR 첫 글에만, 리뷰어·작성자와 겹치면 빼고
+  local watchers=""
+  [ "$SPEC" = true ] && watchers=$(minus "${SPEC_WATCHERS:-}" "$PR_AUTHOR,$who")
+  if [ -n "$watchers" ]; then
+    content="$content
+👀 기획 참고: $(mentions "$watchers")"
+    ids=$(mention_ids "$who,$watchers")
+  fi
   name="$PR_TITLE"; [ "$SPEC" = true ] && name="[SPEC] $name"  # 글 제목은 PR 제목 그대로 ([SAM-n] 제목)
   tag=$(tag_id "$FORUM_ID" "$TAG_REVIEW")
   is_quiet && [ -n "$ids" ] && flags=$SUPPRESS_NOTIFICATIONS

@@ -5,6 +5,7 @@
 # vars:    DISCORD_FORUM_FE, DISCORD_FORUM_BE, DISCORD_FORUM_SPEC (포럼 채널 ID)
 #          DISCORD_USER_MAP {"github아이디": "디스코드 사용자 ID"} (없으면 멘션 대신 아이디 표시)
 #          DISCORD_QUIET_HOURS 알림 없이 보낼 시간대, 한국 시간 (기본 23-9)
+#          DISCORD_SPEC_WATCHERS 명세 PR 첫 글에서 함께 멘션할 github 아이디, 쉼표 구분 (예: 기획)
 name: Discord notify
 
 on:
@@ -61,5 +62,6 @@ jobs:
           FORUM_SPEC: ${{ vars.DISCORD_FORUM_SPEC }}
           USER_MAP: ${{ vars.DISCORD_USER_MAP }}
           QUIET_HOURS: ${{ vars.DISCORD_QUIET_HOURS || '23-9' }}
+          SPEC_WATCHERS: ${{ vars.DISCORD_SPEC_WATCHERS }}
           PROJECT_KEYS: ${{ vars.JIRA_PROJECT_KEYS || 'SAM' }}
         run: .github/scripts/discord-notify.sh
