@@ -18,6 +18,21 @@ const eslintConfig = defineConfig([
         entryPoint: "src/app/globals.css",
       },
     },
+    rules: {
+      ...betterTailwind.configs.correctness.rules,
+      // 임의 값(bg-[#123456], w-[13px])으로 토큰을 우회하지 않는다
+      "better-tailwindcss/no-restricted-classes": [
+        "error",
+        {
+          restrict: [
+            {
+              pattern: "\\[[^\\]]*\\](\\/[^:]*)?$",
+              message: "임의 값 대신 globals.css @theme의 토큰을 쓰세요.",
+            },
+          ],
+        },
+      ],
+    },
   },
 
   // Prettier와 겹치는 서식 규칙을 끈다. 항상 마지막에 둔다.

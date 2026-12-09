@@ -20,7 +20,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · p
 
 - Tailwind 클래스만 쓴다. 색은 `src/app/globals.css`의 `@theme`에 있는 토큰만 쓸 수 있고, 없는 클래스는 lint 에러다.
 - 팔레트 이름(`grey-500`)을 그대로 쓰고, 용도가 정해진 색은 별칭(`primary`, `danger`)을 쓴다.
-- 토큰이 필요하면 임의 값(`bg-[#123456]`)으로 우회하지 말고 PD와 정해서 `@theme`에 추가한다.
+- 임의 값(`bg-[#123456]`)은 lint 에러다. 토큰이 필요하면 PD와 정해서 `@theme`에 추가한다.
 - Dialog, Select처럼 동작이 어려운 컴포넌트는 직접 만들지 말고 headless 라이브러리를 붙인다(팀과 먼저 상의).
 
 ## 작업을 마치기 전에
