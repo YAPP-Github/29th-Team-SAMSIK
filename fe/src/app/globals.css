@@ -1,0 +1,49 @@
+@import "tailwindcss";
+
+/*
+ * 디자인 토큰 (ADR 2 · 스타일)
+ *
+ * - Tailwind 기본 팔레트는 지우고, 여기 정의한 색만 쓸 수 있다.
+ *   목록에 없는 클래스(예: bg-red-700)는 lint 에러가 된다.
+ * - 팔레트 이름은 Figma와 같게 쓴다: grey-500, blue-500 …
+ * - 용도가 중요한 몇 가지만 별칭을 둔다: primary, danger …
+ *   브랜드 색이 바뀌면 별칭만 고친다.
+ *
+ * TODO(PD): 아래 색 값과 폰트는 자리표시용이다. PD가 확정한 값으로 교체한다.
+ */
+@theme {
+  --color-*: initial;
+
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-grey-50: #f9fafb;
+  --color-grey-100: #f2f4f6;
+  --color-grey-200: #e5e8eb;
+  --color-grey-300: #d1d6db;
+  --color-grey-400: #b0b8c1;
+  --color-grey-500: #8b95a1;
+  --color-grey-600: #6b7684;
+  --color-grey-700: #4e5968;
+  --color-grey-800: #333d4b;
+  --color-grey-900: #191f28;
+
+  --color-blue-50: #e8f3ff;
+  --color-blue-500: #3182f6;
+  --color-blue-600: #2272eb;
+
+  --color-red-50: #ffeeee;
+  --color-red-500: #f04452;
+
+  --color-green-500: #03b26c;
+
+  /* 별칭 */
+  --color-background: var(--color-white);
+  --color-foreground: var(--color-grey-900);
+  --color-primary: var(--color-blue-500);
+  --color-primary-hover: var(--color-blue-600);
+  --color-danger: var(--color-red-500);
+  --color-success: var(--color-green-500);
+
+  --font-sans: "Apple SD Gothic Neo", "Malgun Gothic", system-ui, -apple-system, sans-serif;
+}
