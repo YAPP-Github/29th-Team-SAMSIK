@@ -21,7 +21,7 @@ Kotlin 2.4 · Spring Boot 4.2 · Java 25 · Gradle 9.9 · PostgreSQL 18 · Flywa
 
 앱은 IDE나 Gradle로 직접 실행하고, DB만 컨테이너로 띄운다.
 
-접속 정보는 저장소에 두지 않는다. `be/.env`(Git 추적 안 함)에 각자 값을 적는다.
+접속 정보는 저장소에 두지 않는다. `be/.env`(Git 추적 안 함)에 각자 값을 적는다. `compose.yaml`이 자동으로 읽고, `local` 프로파일은 `spring.config.import`로 `be/.env`를 읽는다.
 
 ```bash
 # be/.env
@@ -32,11 +32,12 @@ DB_PASSWORD=<비밀번호>
 
 ```bash
 docker compose up -d                       # 로컬 PostgreSQL (.env를 자동으로 읽는다)
-set -a; source .env; set +a                # 셸 실행 시. IntelliJ는 실행 설정의 환경변수에 넣는다
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 curl localhost:8080/actuator/health
 ```
 
+- `.env`는 `KEY=value` 한 줄씩만 쓴다(`export`나 따옴표 없이). 파일은 실행 위치 기준이라 `be/`에서 실행한다. IntelliJ는 실행 설정의 작업 디렉터리를 `be/`로 맞춘다.
+- `local` 외 프로파일(`dev`, `prod`)은 `.env`를 읽지 않는다. 환경변수로 주입한다.
 - `compose.yaml`의 DB 이름은 `samsik`이다. `DB_URL`의 DB 이름을 맞춘다.
 - 호스트 포트가 겹치면 `DB_PORT=15432 docker compose up -d`로 바꾸고 `DB_URL`의 포트도 같게 한다.
 

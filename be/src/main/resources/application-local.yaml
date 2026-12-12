@@ -1,4 +1,4 @@
-management:
-  endpoint:
-    health:
-      show-details: always
+spring:
+  config:
+    import: "optional:file:.env[.properties]"
+
