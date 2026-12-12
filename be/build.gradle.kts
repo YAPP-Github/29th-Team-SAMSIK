@@ -81,3 +81,23 @@ tasks.test {
         excludeTags("export")
     }
 }
+
+tasks.register<Test>("generateOpenApi") {
+    description = "OpenAPI 명세를 spec/openapi.yaml로 생성"
+    group = "documentation"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("export")
+    }
+    systemProperty(
+        "openapi.output",
+        layout.projectDirectory
+            .file("spec/openapi.yaml")
+            .asFile.absolutePath,
+    )
+    outputs.upToDateWhen { false }
+}
