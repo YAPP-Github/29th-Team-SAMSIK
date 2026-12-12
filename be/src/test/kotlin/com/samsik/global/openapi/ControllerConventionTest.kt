@@ -4,6 +4,7 @@ import com.samsik.TestcontainersConfiguration
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.boot.webmvc.error.ErrorController
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.ResponseEntity
@@ -25,7 +26,8 @@ class ControllerConventionTest(
             .flatMap { it.handlerMethods.entries }
             .filter {
                 it.value.beanType.packageName
-                    .startsWith("com.samsik")
+                    .startsWith("com.samsik") &&
+                    !ErrorController::class.java.isAssignableFrom(it.value.beanType)
             }
 
     @Test

@@ -30,6 +30,8 @@
 ```
 com.samsik/
   global/exception/       공통 예외 처리
+  global/security/        보안 체인, CORS, 401/403 응답
+  global/web/             요청 ID 필터 등 웹 공통
   domain/<도메인>/
     controller/  service/  repository/  entity/  dto/
 ```
@@ -49,7 +51,7 @@ com.samsik/
 - PUT, PATCH, DELETE 미사용, 수정과 삭제는 경로로 구분
 - 경로: 소문자 복수형 kebab-case, `/api` 접두어와 URL 버전 미사용
 - 성공 응답: Response DTO 직접 반환, 공통 성공 Wrapper 미사용
-  - 목록 응답: 배열 대신 객체로 감싸기 (`{ "items": [...] }`), 페이지 정보 추가 대비
+  - 목록 응답: 배열 대신 객체로 감싸기, 규칙은 "목록과 페이지네이션"
 - 응답 상태는 `@ResponseStatus`로 선언, `ResponseEntity` 반환 금지
   - 원인: `ResponseEntity`의 상태가 명세에 미반영, FE가 201을 오류로 오인
   - 본문 없는 API: `@ResponseStatus(HttpStatus.NO_CONTENT)`
@@ -72,6 +74,13 @@ com.samsik/
 
 오류 응답은 RFC 9457 `application/problem+json` 하나로 통일, 처리 주체는 `GlobalExceptionHandler`
 
+- 예외 경로
+  - MVC 안에서 발생: `GlobalExceptionHandler`
+  - 필터 단계의 인증 거절: `SecurityProblemHandler` (보안 참고)
+  - `sendError`와 필터 예외 등 ERROR 디스패치: `ContainerErrorController`가 `/error`에서 응답
+  - Tomcat이 서블릿 호출 전에 거절한 요청: `ProblemErrorReportValve`가 동일 형식으로 응답
+  - `code`와 `detail`의 상태별 고정 값은 `ProblemDetails.kt`의 `frameworkCode`, `frameworkDetail` 하나로 관리
+
 ```json
 {
   "status": 400,
@@ -87,25 +96,42 @@ com.samsik/
   - HTTP 상태와 `code`는 `ErrorCode`가 결정
 - 도메인 `ErrorCode`: 해당 도메인 패키지의 enum, 이름은 `<도메인>_<사유>`
   - 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
-- 클라이언트 입력 오류(본문 검증, JSON 형식, 파라미터 타입, 필수 파라미터)
-  - 400, `code`는 `VALIDATION_FAILED`, `fieldErrors` 포함 (JSON 구문 오류는 빈 배열)
+- 클라이언트 입력 오류(본문 검증, JSON 형식, 쿼리 파라미터와 쿼리 객체, 필수 헤더와 쿠키와 파트)
+  - 400, `code`는 `VALIDATION_FAILED`, `fieldErrors` 포함
+  - 필드를 특정할 수 없는 경우(JSON 구문 오류 등)는 빈 배열
 - `fieldErrors`: 입력 검증 실패(400)에만 포함
   - 구성: `field`, `code`(제약 이름), `message`
-  - `field` 경로는 점 표기: `address.city`, `items.0.name`
-  - 입력값 미포함
-  - `code` 값: 제약 이름, `Required`, `InvalidFormat`(본문), `TypeMismatch`(파라미터)
+  - `field` 경로는 점 표기: `address.city`, `items.0.name`, 맵 값은 `byKey.<키>`
+    - 경로의 맵 키는 구조의 일부로 보고 포함, 값은 미포함
+    - 헤더, 쿠키, 파트는 어노테이션에 쓴 이름
+  - 입력값과 예외 원문 미포함
+  - `code` 값: 제약 이름, `Required`, `InvalidFormat`(본문), `TypeMismatch`(쿼리, 경로, 쿼리 객체)
+    - `Invalid`: 제약 이름을 알 수 없을 때의 안전망, 정상 경로에서는 미발생
+  - `message`: 제약 위반은 검증 메시지, 그 밖은 `Required`와 `TypeMismatch` 고정 한국어 문구
 - 화면 노출 기준
   - 그대로 표시 가능: `fieldErrors[].message`, 업무 오류의 `detail`
   - 프레임워크 오류(404, 405 등): `detail`은 한국어 고정 문구, 화면 문구는 FE가 `code`로 결정
+- 분기 기준은 `code`, HTTP 상태는 보조
+  - 고정 `code`: `VALIDATION_FAILED`, `AUTHENTICATION_REQUIRED`, `ACCESS_DENIED`, `DATA_CONFLICT`, `INTERNAL_SERVER_ERROR`
+  - 프레임워크 `code`: HTTP 상태 이름 (`NOT_FOUND`, `METHOD_NOT_ALLOWED`, `NOT_ACCEPTABLE`, `UNSUPPORTED_MEDIA_TYPE`, `REQUEST_TIMEOUT`, `SERVICE_UNAVAILABLE` 등), 이름이 없는 상태는 `ERROR`
+  - `BAD_REQUEST`: 입력 값 오류가 아닌 요청 형식 자체 오류 (비정상 URL, 헤더, Content-Length, 메서드)와 `ResponseStatusException(400)`
+  - 입력 오류 400을 `BAD_REQUEST`로 내리는 핸들러 추가 금지, `VALIDATION_FAILED`와 `fieldErrors` 사용
+  - 표는 [README](README.md)의 "오류 응답"
+- 컨테이너 수준 오류의 `instance`: 원래 요청 경로, 경로를 알 수 없으면 `/`
+- 메시지 언어: `spring.web.locale=ko_KR`, `spring.web.locale-resolver=fixed`
+  - `Accept-Language`와 JVM 기본 로케일 무시, 검증 어노테이션 기본 메시지가 한국어
+  - 명시한 `message`가 우선
+  - 요청 처리 밖에서 직접 호출한 `Validator`는 JVM 기본 로케일 사용
 - 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
   - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
 - 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
   - Kotlin 2.4는 `@field:` 생략도 동작, 명시하면 버전과 무관하게 동일
 - 필수 값: 비null 타입 선언, 기본값 미지정
-  - 누락, null: `Required`
-  - 형식 오류: `InvalidFormat`
+  - 누락, JSON `null`: `Required`
+  - 형식 오류, 숫자 범위 초과(`Int`에 `99999999999`): `InvalidFormat`, 경로 포함
   - 선택 값만 nullable
   - JSON 파싱 단계 오류라 한 번에 하나만 응답
+  - 구문 오류(괄호 누락, 후행 쉼표 등)는 위치와 무관하게 빈 `fieldErrors`
 - 알 수 없는 JSON 필드: 무시(Spring Boot 기본 동작)
   -> 엄격 거절 필요 시 FE와 합의 후 변경
 - Controller 클래스에 `@Validated` 금지
@@ -162,15 +188,76 @@ com.samsik/
     - origin 정확 일치 유지, `allowedOriginPatterns` 금지
   - preflight는 인증 전에 응답, OPTIONS 허용 규칙 추가 금지
   - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
+  - 노출 헤더: `X-Request-Id`
+  - `dev`, `prod`에서 허용 origin이 비면 기동 시 WARN 1회 (CORS 비활성 안내)
 - ALB 뒤 동작: `server.forward-headers-strategy=native`
   - 없으면 서버가 요청을 `http`로 보고 브라우저의 같은 출처 `Origin: https://...`를 CORS로 거절(403), HSTS도 미전송
   - 전제: 컨테이너는 ALB 보안 그룹으로만 접근, `X-Forwarded-*`를 신뢰하는 구조
 - 컨테이너 수준 오류(`sendError`로 시작한 ERROR 디스패치)는 `/error`에서 원래 상태 유지
-  - 본문은 Spring Boot 기본 JSON, 공통 오류 형식 아님
+  - 본문은 공통 오류 형식, `ContainerErrorController`가 `Accept`와 무관하게 `application/problem+json` 응답
+  - `/error` 직접 호출은 401, ERROR 디스패치만 `permitAll`
+  - 공통 형식이 아닌 응답
+    - Tomcat이 요청 줄이나 헤더 수신 중 시간 초과로 응답 없이 연결을 닫는 경우
+    - 응답이 이미 커밋된 뒤의 오류
+    - CORS 거절의 403 평문
+    - ALB 등 앞단 인프라가 만든 응답
+  - Tomcat 단계 거절(잘못된 URL 인코딩, 과도한 URI와 헤더, 잘못된 Content-Length 등)은 `ProblemErrorReportValve`가 응답
+    - 서블릿 필터 이전 단계라 `X-Request-Id`와 보안 헤더 부재, 본문 `Content-Type`에 `charset=UTF-8` 추가
+    - Tomcat 전용 구현, 서블릿 컨테이너 교체 시 다시 검토
 - `UserDetailsServiceAutoConfiguration` 제외: 기본 사용자 생성과 비밀번호 로그 방지
   -> 인증 방식 확정 시 재검토
 - 명세: 보안 스킴 미선언, 모든 API에 401과 403 부착
   -> 공개 API 도입 시 해당 API만 제외하는 방식을 그때 추가
+
+## 요청 ID
+
+`RequestIdFilter`(`global/web`)가 모든 요청에 `X-Request-Id`를 부여
+
+- 최우선 순위, REQUEST, ERROR, ASYNC 디스패치에 적용
+- 수신 헤더는 `[A-Za-z0-9._-]{8,64}`일 때만 수용, 그 밖(CRLF, 과도한 길이, 비ASCII)은 버리고 UUID 생성
+  - 브라우저 FE는 CORS 허용 헤더에 없어 보낼 수 없음, 게이트웨이와 서버 간 호출용
+- 응답 헤더 `X-Request-Id`, MDC `requestId`, 종료 시 MDC 제거
+- 콘솔 로그 패턴: `logging.pattern.correlation`으로 `[<요청 ID>]` 출력, 요청 밖 로그는 `[]`
+- 401, 403, CORS preflight, ERROR 디스패치 응답에도 포함
+  - Tomcat 단계 거절은 제외 (필터 이전)
+- FE는 오류 화면에 요청 ID를 표시해 문의 접수에 사용
+
+## 목록과 페이지네이션
+
+목록 API의 공통 규칙, 공통 제네릭 클래스는 만들지 않고 도메인마다 DTO를 선언
+
+- 방식: 오프셋 페이지네이션, 피드형 API만 커서 방식을 API마다 결정
+- 쿼리 `page`(0부터), `size`(기본 20, 최대 100)
+  - 최대 초과는 줄이지 않고 400 `VALIDATION_FAILED`
+- 응답: 도메인별 `<도메인>ListResponse`
+  - 필드: `items`, `page`, `size`, `totalElements`, `hasNext`
+  - 빈 목록도 `items: []`
+- 쿼리 DTO(`*Query`)에 복사해서 사용
+
+```kotlin
+data class MemberListQuery(
+    @field:Min(0)
+    val page: Int = 0,
+    @field:Min(1)
+    @field:Max(100)
+    val size: Int = 20,
+)
+```
+
+- 정렬은 API가 필요로 할 때만 `sort` 파라미터 추가
+  - 형식: `field,asc|desc`, 허용 필드는 정규식 목록으로 고정
+  - 예: `@field:Pattern(regexp = "(createdAt|name),(asc|desc)") val sort: String? = null`
+  - 모르는 필드와 방향은 400 `VALIDATION_FAILED`, `fieldErrors[].code`는 `Pattern`
+  - 사용자 입력 컬럼명의 쿼리 직접 조합 금지, 허용 필드를 Entity 필드로 매핑
+- 공통 `PageResponse<T>` 미사용 이유
+  - springdoc이 제네릭 스키마 이름을 `PageResponseMemberResponse`처럼 생성, Orval 타입 이름 불안정
+  - 공통 클래스 선제 생성 금지 규칙과 DTO 상속 금지 규칙
+  - 도메인마다 추가 필드(합계 등)가 다름
+- 공통 쿼리 DTO 미도입 이유: 목록 API가 아직 없고, 도메인별 필터를 담는 `*Query`와 상속 없이 합쳐야 함
+  -> 두 번째 목록 API 도입 시 중복이 확인되면 재검토
+- Spring Data `Page<T>`, `Pageable` 직접 반환과 수신 금지
+  - `Page` 직렬화 구조는 안정 계약이 아님, 변환은 Service에서 `<도메인>ListResponse`로
+- 규칙 검증 예시: `PaginationConventionTest`와 `fixture/ExampleController`의 `/examples/list`
 
 ## API 명세
 
@@ -265,6 +352,9 @@ com.samsik/
 - DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
 - Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트와 `fixture`의 테스트 전용 컨트롤러
 - 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
+- 컨테이너 수준 오류와 헤더: MockMvc의 Tomcat과 ERROR 디스패치 재현 불가
+  - `@IntegrationTest`(RANDOM_PORT)와 raw 소켓(`RawHttp`)으로 검증
+  - 필터를 통과해야 하는 테스트 경로는 `fixture/FixtureFilters`
 - 보안: 기본 차단이라 테스트 전용 체인 `fixture/FixtureSecurityConfig`가 `/examples/**`, `/fixtures/**`만 허용
   - `@SpringBootTest`는 컴포넌트 스캔으로 적용, `@WebMvcTest`는 `@Import(FixtureSecurityConfig::class)` 필요
     - 생략하면 Boot 기본 체인이 모든 요청을 401, 403 처리

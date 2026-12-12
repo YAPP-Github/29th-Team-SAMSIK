@@ -1,5 +1,6 @@
 package com.samsik.global.security
 
+import com.samsik.global.web.REQUEST_ID_HEADER
 import jakarta.servlet.DispatcherType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -95,6 +96,7 @@ class SecurityConfig {
                         allowedOrigins = properties.allowedOrigins
                         allowedMethods = listOf("GET", "POST", "OPTIONS")
                         allowedHeaders = listOf("Content-Type", "Authorization")
+                        exposedHeaders = listOf(REQUEST_ID_HEADER)
                         allowCredentials = false
                         setMaxAge(CORS_MAX_AGE_SECONDS)
                     },
@@ -116,5 +118,4 @@ internal fun requireDocsClosedInProd(
 }
 
 private const val CORS_MAX_AGE_SECONDS = 3600L
-
 private val log = LoggerFactory.getLogger(SecurityConfig::class.java)

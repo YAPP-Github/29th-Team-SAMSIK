@@ -1,5 +1,6 @@
 package com.samsik.global.exception
 
+import jakarta.validation.ConstraintViolation
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.dao.DataIntegrityViolationException
@@ -13,17 +14,25 @@ import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingMatrixVariableException
+import org.springframework.web.bind.MissingRequestCookieException
+import org.springframework.web.bind.MissingRequestHeaderException
 import org.springframework.web.bind.MissingServletRequestParameterException
+import org.springframework.web.bind.ServletRequestBindingException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
+import tools.jackson.core.JacksonException
+import tools.jackson.core.JsonToken
+import tools.jackson.core.exc.InputCoercionException
 import tools.jackson.databind.DatabindException
 import tools.jackson.databind.exc.InvalidNullException
+import tools.jackson.databind.exc.MismatchedInputException
 import tools.jackson.module.kotlin.KotlinInvalidNullException
-import java.net.URI
 import java.sql.SQLException
 
 @RestControllerAdvice
@@ -82,8 +91,21 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any> {
         val fieldErrors =
-            ex.bindingResult.fieldErrors.map {
-                FieldErrorDetail(toDotPath(it.field), it.code ?: "Invalid", it.defaultMessage ?: "")
+            ex.bindingResult.fieldErrors.map { error ->
+                val field = toDotPath(error.field)
+                when {
+                    error.contains(ConstraintViolation::class.java) -> {
+                        FieldErrorDetail(field, error.code ?: "Invalid", error.defaultMessage ?: "")
+                    }
+
+                    error.code == BINDING_REQUIRED || error.rejectedValue == null -> {
+                        requiredDetail(field)
+                    }
+
+                    else -> {
+                        typeMismatchDetail(field)
+                    }
+                }
             }
         return validationProblem(ex, fieldErrors, request)
     }
@@ -118,17 +140,20 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any>? {
         val cause = ex.cause
-        if (cause is DatabindException && cause.path.isNotEmpty()) {
-            val required = isRequiredViolation(cause)
-            val detail =
-                FieldErrorDetail(
-                    field = fieldPath(cause),
-                    code = if (required) "Required" else "InvalidFormat",
-                    message = if (required) "필수 값입니다." else "형식이 올바르지 않습니다.",
+        val fieldErrors =
+            if (cause is JacksonException && hasFieldPath(cause)) {
+                val required = isRequiredViolation(cause)
+                listOf(
+                    FieldErrorDetail(
+                        field = fieldPath(cause),
+                        code = if (required) "Required" else "InvalidFormat",
+                        message = if (required) REQUIRED_MESSAGE else INVALID_FORMAT_MESSAGE,
+                    ),
                 )
-            return validationProblem(ex, listOf(detail), request)
-        }
-        return validationProblem(ex, emptyList(), request)
+            } else {
+                emptyList()
+            }
+        return validationProblem(ex, fieldErrors, request)
     }
 
     override fun handleTypeMismatch(
@@ -136,21 +161,40 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         headers: HttpHeaders,
         status: HttpStatusCode,
         request: WebRequest,
-    ): ResponseEntity<Any> {
-        val detail =
-            FieldErrorDetail(ex.propertyName ?: "value", "TypeMismatch", "형식이 올바르지 않습니다.")
-        return validationProblem(ex, listOf(detail), request)
-    }
+    ): ResponseEntity<Any> =
+        validationProblem(ex, listOf(typeMismatchDetail(ex.propertyName ?: "value")), request)
 
     override fun handleMissingServletRequestParameter(
         ex: MissingServletRequestParameterException,
         headers: HttpHeaders,
         status: HttpStatusCode,
         request: WebRequest,
+    ): ResponseEntity<Any> =
+        validationProblem(ex, listOf(requiredDetail(ex.parameterName)), request)
+
+    override fun handleServletRequestBindingException(
+        ex: ServletRequestBindingException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
     ): ResponseEntity<Any> {
-        val detail = FieldErrorDetail(ex.parameterName, "Required", "필수 값입니다.")
-        return validationProblem(ex, listOf(detail), request)
+        val name =
+            when (ex) {
+                is MissingRequestHeaderException -> ex.headerName
+                is MissingRequestCookieException -> ex.cookieName
+                is MissingMatrixVariableException -> ex.variableName
+                else -> null
+            }
+        return validationProblem(ex, listOfNotNull(name?.let(::requiredDetail)), request)
     }
+
+    override fun handleMissingServletRequestPart(
+        ex: MissingServletRequestPartException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> =
+        validationProblem(ex, listOf(requiredDetail(ex.requestPartName)), request)
 
     override fun handleExceptionInternal(
         ex: Exception,
@@ -162,31 +206,32 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         val response = super.handleExceptionInternal(ex, body, headers, statusCode, request)
         val problem = response?.body as? ProblemDetail ?: return response
         if (problem.properties?.containsKey("code") != true) {
-            problem.setProperty("code", HttpStatus.resolve(statusCode.value())?.name ?: "ERROR")
+            problem.setProperty("code", frameworkCode(statusCode.value()))
             problem.detail = frameworkDetail(statusCode.value())
         }
         if (problem.instance == null && request is ServletWebRequest) {
-            problem.instance = URI.create(request.request.requestURI)
+            problem.instance = problemInstance(request.request.requestURI)
         }
         return response
     }
 
-    private fun frameworkDetail(status: Int): String =
-        when (status) {
-            400 -> "요청을 확인해 주세요."
-            404 -> "요청한 경로를 찾을 수 없습니다."
-            405 -> "허용하지 않는 요청 방식입니다."
-            406, 415 -> "지원하지 않는 요청 형식입니다."
-            else -> "요청을 처리할 수 없습니다."
-        }
+    private fun hasFieldPath(ex: JacksonException): Boolean =
+        ex.path.isNotEmpty() && (ex is DatabindException || ex is InputCoercionException)
 
-    private fun isRequiredViolation(ex: DatabindException): Boolean =
+    private fun isRequiredViolation(ex: JacksonException): Boolean =
         ex is KotlinInvalidNullException ||
             ex is InvalidNullException ||
+            (ex is MismatchedInputException && ex.currentToken == JsonToken.VALUE_NULL) ||
             ex.originalMessage.startsWith("Missing required creator property")
 
-    private fun fieldPath(ex: DatabindException): String =
+    private fun fieldPath(ex: JacksonException): String =
         ex.path.joinToString(".") { ref -> ref.propertyName ?: ref.index.toString() }
+
+    private fun requiredDetail(field: String) =
+        FieldErrorDetail(field, "Required", REQUIRED_MESSAGE)
+
+    private fun typeMismatchDetail(field: String) =
+        FieldErrorDetail(field, "TypeMismatch", INVALID_FORMAT_MESSAGE)
 
     private fun toDotPath(path: String): String = path.replace(INDEX_BRACKET, ".$1").trimStart('.')
 
@@ -220,3 +265,6 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
 }
 
 private const val UNIQUE_VIOLATION = "23505"
+private const val BINDING_REQUIRED = "required"
+private const val REQUIRED_MESSAGE = "필수 값입니다."
+private const val INVALID_FORMAT_MESSAGE = "형식이 올바르지 않습니다."
