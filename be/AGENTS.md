@@ -1,0 +1,157 @@
+# BE 코드 작성 규칙
+
+`be/`에서 AI 도구와 사람이 함께 따르는 기준
+
+- 저장소 공통 규칙(브랜치, 커밋, PR, 명세): 루트 [AGENTS.md](../AGENTS.md)
+- 실행 방법, 환경변수: [README](README.md)
+- 규칙 누락은 가능, 테스트와 CI가 최종 방어선
+  -> 같은 실수 반복 시 이 문서에 규칙 추가
+
+## 스택
+
+- 언어, 런타임: Kotlin, Java 25
+- 프레임워크: Spring Boot 4.2
+- 빌드, 포맷: Gradle, Spotless(ktlint)
+- DB: PostgreSQL, Flyway
+
+- 인증(Spring Security) 미도입
+  -> 방식 확정 후 별도 작업으로 추가
+- 의존성은 처음 쓰는 기능 PR에서 추가
+  - 쓰지 않는 의존성 선제 추가 금지
+  - 공통 추상 클래스 선제 생성 금지
+
+## 패키지
+
+싱글 모듈, 기본 패키지 `com.samsik`, 도메인 단위로 묶고 안에서 계층 분리
+
+```
+com.samsik/
+  global/exception/       공통 예외 처리
+  domain/<도메인>/
+    controller/  service/  repository/  entity/  dto/
+```
+
+- 도메인 이름은 명세의 도메인 기준
+  -> 기능 삭제 시 도메인 폴더 하나 삭제로 종결
+- 실제 코드 없는 패키지 생성 금지, 필요 시점에 생성
+- Controller의 Repository 직접 접근 금지, 업무 처리는 Service 담당
+- 다른 도메인 데이터는 해당 도메인 Service 경유
+  - 다른 도메인의 Repository, Entity 직접 사용 금지
+- 테스트 패키지는 본 코드 구조와 동일
+
+## API
+
+- GET: 조회 전용, 업무 상태 변경 금지
+- POST: 생성, 수정, 삭제, 로그인 등 업무 동작
+- PUT, PATCH, DELETE 미사용, 수정과 삭제는 경로로 구분
+- 경로: 소문자 복수형 kebab-case, `/api` 접두어와 URL 버전 미사용
+- 성공 응답: Response DTO 직접 반환, 공통 성공 Wrapper 미사용
+- 호환성을 깨는 변경은 FE와 사전 합의 후 명세 수정
+
+| 동작 | Method | 경로 예시 | 성공 상태 |
+|---|---|---|---|
+| 목록 조회 | GET | `/members` | 200 |
+| 상세 조회 | GET | `/members/{id}` | 200 |
+| 생성 | POST | `/members` | 201 |
+| 수정 | POST | `/members/{id}/update` | 200 또는 204 |
+| 삭제 | POST | `/members/{id}/delete` | 204 |
+
+- POST는 중복 요청 안전성 미보장
+  -> 중복이 문제 되는 기능은 DB 제약이나 상태 검증으로 방어
+
+## 예외 처리
+
+오류 응답은 RFC 9457 `application/problem+json` 하나로 통일, 처리 주체는 `GlobalExceptionHandler`
+
+```json
+{
+  "status": 400,
+  "title": "Bad Request",
+  "detail": "입력값을 확인해 주세요.",
+  "instance": "/members",
+  "code": "VALIDATION_FAILED",
+  "fieldErrors": [{ "field": "email", "code": "NotBlank", "message": "이메일을 입력해 주세요." }]
+}
+```
+
+- 업무 오류: `BusinessException(errorCode)` 발생
+  - HTTP 상태와 `code`는 `ErrorCode`가 결정
+- 도메인 `ErrorCode`: 해당 도메인 패키지의 enum, 이름은 `<도메인>_<사유>`
+  - 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
+- `fieldErrors`: 입력 검증 실패(400)에만 포함
+  - 구성: `field`, `code`(제약 이름), `message`
+  - `field` 경로는 점 표기: `address.city`, `items.0.name`
+  - 입력값 미포함
+- 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
+  - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
+- 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
+  - Kotlin 2.4는 `@field:` 생략도 동작, 명시하면 버전과 무관하게 동일
+- 필수 값: 비null 타입 선언, 기본값 미지정
+  - 누락, null: `Required`
+  - 형식 오류: `InvalidFormat`
+  - 선택 값만 nullable
+  - JSON 파싱 단계 오류라 한 번에 하나만 응답
+- 알 수 없는 JSON 필드: 무시(Spring Boot 기본 동작)
+  -> 엄격 거절 필요 시 FE와 합의 후 변경
+- Controller 클래스에 `@Validated` 금지
+  - 원인: Spring MVC 내장 검증 대신 AOP 검증 동작
+  -> `ConstraintViolationException` 발생, 공통 처리기가 500 응답
+- 사용자 입력값의 오류 응답 포함 금지
+  - 타입 변환 실패도 값 없이 일반 메시지만 응답
+
+## DTO와 Entity
+
+- Request, Response DTO 분리, `data class`와 `val`로 불변 구성
+- Controller: 검증한 Request DTO를 Service에 그대로 전달
+- Service: 유스케이스, 트랜잭션, Entity와 DTO 변환 담당
+- Entity의 API 직접 반환 금지
+  -> 변환은 DTO `companion object`의 `of`, `from`
+- Repository의 API Request, Response DTO import 금지
+- 단순 CRUD는 Entity와 ID 사용, 복잡한 조회 조건이나 Projection에만 조회용 DTO
+
+## Entity와 JPA
+
+- 클래스: 일반 `class` 사용, `data class` 금지
+  - `plugin.jpa`, `allOpen` 적용 완료, 신규 어노테이션 추가 시 `build.gradle.kts` 확인
+- 상태 변경: 외부 setter 금지, 생성 함수와 의미 있는 메서드 사용
+- 식별자: DB 생성 ID 선언 `var id: Long? = null`, setter는 `protected set`
+  - `0L` 같은 센티널 값 금지
+- 동등성
+  - `equals`: ID 기준
+  - `hashCode`: 클래스 기준 상수
+  - `toString`: 지연 로딩 연관 제외
+  -> 필드 전체 기준 `equals`는 상태 변경과 프록시에서 `Set`, `Map` 오동작 유발
+- 필수 컬럼은 비null, `lateinit`은 생명주기가 안전한 경우만
+- 중복 방지: DB 유니크 제약 필수, Service의 사전 조회는 명확한 오류 응답용
+  - 사전 조회 통과 후 경합으로 제약 위반 시 공통 처리기가 409 `DATA_CONFLICT` 응답
+  - 유니크 외 제약 위반은 500
+- 조회 성능
+  - N+1 판단 근거: SQL 로그와 쿼리 수, 어노테이션 추측 금지
+  - 해결 수단: `@EntityGraph`, `JOIN FETCH`, 배치 페치, DTO Projection
+  - `FetchType.EAGER` 일괄 적용 금지
+  - 컬렉션 fetch join과 페이징 병행 시 트레이드오프 명시
+- 지연 로딩: `open-in-view` 비활성, DTO 변환은 Service 트랜잭션 내부
+- 연관관계
+  - 양방향은 도메인 메서드에서 양쪽 동시 갱신
+  - `orphanRemoval`과 cascade remove는 동작이 달라 구분해서 선택
+- 벌크 update, delete는 영속성 컨텍스트와 콜백 우회
+  -> 이후 조회에서 이전 값 잔존 위험
+- 동시 수정이 문제 되는 엔티티는 `@Version` 적용
+
+## 데이터베이스
+
+- 스키마 변경은 `src/main/resources/db/migration`의 Flyway 파일로만 수행, Hibernate는 `validate`만
+- 병합된 마이그레이션 파일 수정 금지, 새 파일 추가
+- 접속 정보는 환경변수로 주입, 저장소에 비밀값 미포함
+
+## 테스트
+
+- DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
+- Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트
+- 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
+
+## 작업을 마치기 전에
+
+- 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건) 선독
+- `./gradlew spotlessCheck build` 통과 확인
+  - 포맷 불일치 시 `./gradlew spotlessApply` 실행
