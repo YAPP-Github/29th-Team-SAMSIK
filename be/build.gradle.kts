@@ -21,7 +21,6 @@ repositories {
 }
 
 dependencies {
-    // Spring Boot BOM이 의존성 버전을 관리한다
     implementation(platform(SpringBootPlugin.BOM_COORDINATES))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")

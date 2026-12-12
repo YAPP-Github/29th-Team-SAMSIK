@@ -21,27 +21,37 @@ Kotlin 2.4 · Spring Boot 4.2 · Java 25 · Gradle 9.9 · PostgreSQL 18 · Flywa
 
 앱은 IDE나 Gradle로 직접 실행하고, DB만 컨테이너로 띄운다.
 
+접속 정보는 저장소에 두지 않는다. `be/.env`(Git 추적 안 함)에 각자 값을 적는다.
+
 ```bash
-docker compose up -d                       # 로컬 PostgreSQL
+# be/.env
+DB_URL=jdbc:postgresql://localhost:5432/<DB 이름>
+DB_USERNAME=<사용자>
+DB_PASSWORD=<비밀번호>
+```
+
+```bash
+docker compose up -d                       # 로컬 PostgreSQL (.env를 자동으로 읽는다)
+set -a; source .env; set +a                # 셸 실행 시. IntelliJ는 실행 설정의 환경변수에 넣는다
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 curl localhost:8080/actuator/health
 ```
 
-- `local` 프로파일은 `compose.yaml`의 DB를 기본 접속 정보로 쓴다. 개발용 더미 값이다.
-- 호스트 포트가 겹치면 `DB_PORT=15432 docker compose up -d`로 바꾸고 앱에 같은 포트의 `DB_URL`을 준다.
-- `.env` 파일은 저장소에 올리지 않는다. 값은 IDE 실행 설정이나 셸 환경변수로 넣는다.
+- `compose.yaml`의 DB 이름은 `samsik`이다. `DB_URL`의 DB 이름을 맞춘다.
+- 호스트 포트가 겹치면 `DB_PORT=15432 docker compose up -d`로 바꾸고 `DB_URL`의 포트도 같게 한다.
 
 ## 환경변수
 
 | 이름 | 설명 | 기본값 |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` | 없음 |
-| `DB_URL` | JDBC URL | `local`만 `jdbc:postgresql://localhost:5432/samsik` |
-| `DB_USERNAME` | DB 사용자 | `local`만 `samsik` |
-| `DB_PASSWORD` | DB 비밀번호 | `local`만 `samsik` |
+| `DB_URL` | JDBC URL | 없음 |
+| `DB_USERNAME` | DB 사용자 | 없음 |
+| `DB_PASSWORD` | DB 비밀번호 | 없음 |
 | `SERVER_PORT` | 서버 포트 | `8080` |
+| `DB_PORT` | `compose.yaml`의 호스트 포트 | `5432` |
 
-`dev`, `prod`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다.
+모든 프로파일에서 `DB_*`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다.
 
 ## 검증
 
