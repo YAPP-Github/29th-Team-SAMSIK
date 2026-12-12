@@ -1,0 +1,13 @@
+/build/
+/.gradle/
+/out/
+*.class
+
+.env*
+
+/.idea/
+*.iml
+
+.DS_Store
+*.pem
+/.kotlin/
