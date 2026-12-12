@@ -46,6 +46,7 @@ com.samsik/
 - PUT, PATCH, DELETE 미사용, 수정과 삭제는 경로로 구분
 - 경로: 소문자 복수형 kebab-case, `/api` 접두어와 URL 버전 미사용
 - 성공 응답: Response DTO 직접 반환, 공통 성공 Wrapper 미사용
+  - 목록 응답: 배열 대신 객체로 감싸기 (`{ "items": [...] }`), 페이지 정보 추가 대비
 - 호환성을 깨는 변경은 FE와 사전 합의 후 명세 수정
 
 | 동작 | Method | 경로 예시 | 성공 상태 |
@@ -78,10 +79,16 @@ com.samsik/
   - HTTP 상태와 `code`는 `ErrorCode`가 결정
 - 도메인 `ErrorCode`: 해당 도메인 패키지의 enum, 이름은 `<도메인>_<사유>`
   - 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
+- 클라이언트 입력 오류(본문 검증, JSON 형식, 파라미터 타입, 필수 파라미터)
+  - 400, `code`는 `VALIDATION_FAILED`, `fieldErrors` 포함 (JSON 구문 오류는 빈 배열)
 - `fieldErrors`: 입력 검증 실패(400)에만 포함
   - 구성: `field`, `code`(제약 이름), `message`
   - `field` 경로는 점 표기: `address.city`, `items.0.name`
   - 입력값 미포함
+  - `code` 값: 제약 이름, `Required`, `InvalidFormat`(본문), `TypeMismatch`(파라미터)
+- 화면 노출 기준
+  - 그대로 표시 가능: `fieldErrors[].message`, 업무 오류의 `detail`
+  - 프레임워크 오류(404, 405 등): `detail`은 한국어 고정 문구, 화면 문구는 FE가 `code`로 결정
 - 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
   - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
 - 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
