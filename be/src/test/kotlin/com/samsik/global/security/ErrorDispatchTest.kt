@@ -1,21 +1,15 @@
 package com.samsik.global.security
 
-import com.samsik.TestcontainersConfiguration
+import com.samsik.IntegrationTest
 import org.junit.jupiter.api.Test
-import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
-import org.springframework.context.annotation.Import
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import kotlin.test.assertEquals
 
-@SpringBootTest(
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = ["spring.profiles.active="],
-)
-@Import(TestcontainersConfiguration::class)
+@IntegrationTest
 class ErrorDispatchTest(
     @LocalServerPort private val port: Int,
 ) {
