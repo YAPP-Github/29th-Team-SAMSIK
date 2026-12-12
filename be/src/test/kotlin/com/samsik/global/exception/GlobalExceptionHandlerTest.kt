@@ -488,4 +488,150 @@ class GlobalExceptionHandlerTest(
                 jsonPath("$.code") { value("UNSUPPORTED_MEDIA_TYPE") }
             }
     }
+
+    private fun postJson(
+        path: String,
+        json: String,
+    ) = mockMvc.post(path) {
+        contentType = MediaType.APPLICATION_JSON
+        content = json
+    }
+
+    @Test
+    fun `목록과 맵 본문의 필드 경로는 인덱스와 키를 앞에 붙인다`() {
+        postJson("/examples/list-body", """[{"name":"a"},{"name":" "},{"name":""}]""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.fieldErrors.length()") { value(2) }
+            jsonPath("$.fieldErrors[0].field") { value("1.name") }
+            jsonPath("$.fieldErrors[1].field") { value("2.name") }
+        }
+        postJson("/examples/map-body", """{"ok":{"name":"a"},"k":{"name":" "}}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.fieldErrors.length()") { value(1) }
+            jsonPath("$.fieldErrors[0].field") { value("k.name") }
+            jsonPath("$.fieldErrors[0].code") { value("NotBlank") }
+        }
+    }
+
+    @Test
+    fun `클래스 수준 제약 위반은 field가 빈 문자열인 fieldErrors로 반환한다`() {
+        postJson("/examples/range", """{"from":5,"to":1}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("VALIDATION_FAILED") }
+            jsonPath("$.fieldErrors.length()") { value(1) }
+            jsonPath("$.fieldErrors[0].field") { value("") }
+            jsonPath("$.fieldErrors[0].code") { value("ValidRange") }
+            jsonPath("$.fieldErrors[0].message") { value("범위가 올바르지 않습니다.") }
+        }
+    }
+
+    @Test
+    fun `멀티파트가 아닌 요청은 400 VALIDATION_FAILED이고 fieldErrors는 비어 있다`() {
+        mockMvc
+            .post("/examples/upload") {
+                contentType = MediaType.APPLICATION_JSON
+                content = "{}"
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("VALIDATION_FAILED") }
+                jsonPath("$.fieldErrors") { isEmpty() }
+            }
+    }
+
+    @Test
+    fun `데이터 접근 예외는 동시성 충돌 409와 일시 장애 503으로 나누고 원인을 담지 않는다`() {
+        val cases =
+            mapOf(
+                "optimistic" to (409 to "DATA_CONFLICT"),
+                "pessimistic" to (409 to "DATA_CONFLICT"),
+                "resource" to (503 to "SERVICE_UNAVAILABLE"),
+                "timeout" to (503 to "SERVICE_UNAVAILABLE"),
+                "transient" to (503 to "SERVICE_UNAVAILABLE"),
+            )
+        cases.forEach { (kind, expected) ->
+            val body =
+                mockMvc
+                    .get("/examples/fail") { param("kind", kind) }
+                    .andExpect {
+                        status { isEqualTo(expected.first) }
+                        jsonPath("$.code") { value(expected.second) }
+                    }.andReturn()
+                    .response
+                    .contentAsString
+            check(!body.contains("secret")) { body }
+        }
+    }
+
+    @Test
+    fun `프레임워크 예외가 담은 detail과 code와 속성은 버리고 상태에서 정한 값만 반환한다`() {
+        val cases =
+            mapOf(
+                "error-response" to Triple(418, "HTTP_418", "요청을 처리할 수 없습니다."),
+                "status" to Triple(409, "CONFLICT", "요청을 처리할 수 없는 상태입니다."),
+            )
+        cases.forEach { (kind, expected) ->
+            val (status, code, detail) = expected
+            val body =
+                mockMvc
+                    .get("/examples/fail") { param("kind", kind) }
+                    .andExpect {
+                        status { isEqualTo(status) }
+                        content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                        jsonPath("$.code") { value(code) }
+                        jsonPath("$.detail") { value(detail) }
+                    }.andReturn()
+                    .response
+                    .contentAsString
+            check(!body.contains("secret") && !body.contains("CUSTOM")) { body }
+        }
+    }
+
+    @Test
+    fun `프레임워크 오류 code는 Boot 업그레이드와 무관하게 고정된 값이다`() {
+        val expected =
+            mapOf(
+                400 to "BAD_REQUEST",
+                401 to "AUTHENTICATION_REQUIRED",
+                403 to "ACCESS_DENIED",
+                404 to "NOT_FOUND",
+                405 to "METHOD_NOT_ALLOWED",
+                406 to "NOT_ACCEPTABLE",
+                408 to "REQUEST_TIMEOUT",
+                409 to "CONFLICT",
+                413 to "PAYLOAD_TOO_LARGE",
+                415 to "UNSUPPORTED_MEDIA_TYPE",
+                429 to "TOO_MANY_REQUESTS",
+                500 to "INTERNAL_SERVER_ERROR",
+                503 to "SERVICE_UNAVAILABLE",
+                418 to "HTTP_418",
+                501 to "HTTP_501",
+                505 to "HTTP_505",
+            )
+        assertEquals(expected, expected.keys.associateWith(::frameworkCode))
+    }
+
+    @Test
+    fun `잘못된 Accept 헤더에도 404와 400과 500은 problem json 본문을 반환한다`() {
+        val cases = mapOf("/unknown" to 404, "/examples/page" to 400, "/examples/boom" to 500)
+        cases.forEach { (path, status) ->
+            mockMvc.get(path) { header("Accept", "garbage") }.andExpect {
+                status { isEqualTo(status) }
+                content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.status") { value(status) }
+            }
+        }
+    }
+
+    @Test
+    fun `fieldErrors는 field와 code 순으로 정렬된다`() {
+        val body = postDefaults().andReturn().response.contentAsByteArray
+        val fields =
+            jsonMapper
+                .readTree(
+                    body,
+                ).path("fieldErrors")
+                .values()
+                .map { it.path("field").asString() }
+        assertEquals(listOf("age", "amount", "code", "custom", "email", "name", "nick"), fields)
+    }
 }

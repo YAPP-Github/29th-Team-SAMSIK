@@ -1,18 +1,26 @@
 package com.samsik.global.exception
 
 import jakarta.validation.ConstraintViolation
+import org.apache.tomcat.util.http.InvalidParameterException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
+import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.PessimisticLockingFailureException
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
+import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
 import org.springframework.validation.FieldError
+import org.springframework.validation.method.ParameterErrors
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingMatrixVariableException
 import org.springframework.web.bind.MissingRequestCookieException
@@ -24,6 +32,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.method.annotation.HandlerMethodValidationException
+import org.springframework.web.multipart.MultipartException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
 import tools.jackson.core.JacksonException
@@ -72,6 +81,50 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         }
     }
 
+    @ExceptionHandler(
+        OptimisticLockingFailureException::class,
+        PessimisticLockingFailureException::class,
+    )
+    fun handleLockingFailure(
+        ex: Exception,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        log.warn("동시성 충돌: {} {}", ex.javaClass.simpleName, request.getDescription(false))
+        return problem(ex, CommonErrorCode.DATA_CONFLICT, request = request)
+    }
+
+    @ExceptionHandler(
+        DataAccessResourceFailureException::class,
+        QueryTimeoutException::class,
+        TransientDataAccessResourceException::class,
+    )
+    fun handleDataAccessUnavailable(
+        ex: Exception,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        log.warn("데이터 접근 일시 장애: {} {}", ex.javaClass.simpleName, request.getDescription(false))
+        return problem(ex, CommonErrorCode.SERVICE_UNAVAILABLE, request = request)
+    }
+
+    @ExceptionHandler(MultipartException::class)
+    fun handleMultipart(
+        ex: MultipartException,
+        request: WebRequest,
+    ): ResponseEntity<Any> = validationProblem(ex, emptyList(), request)
+
+    @ExceptionHandler(InvalidParameterException::class)
+    fun handleTooManyParameters(
+        ex: InvalidParameterException,
+        request: WebRequest,
+    ): ResponseEntity<Any>? =
+        handleExceptionInternal(
+            ex,
+            ProblemDetail.forStatus(HttpStatus.PAYLOAD_TOO_LARGE),
+            HttpHeaders(),
+            HttpStatus.PAYLOAD_TOO_LARGE,
+            request,
+        )
+
     @ExceptionHandler(AccessDeniedException::class, AuthenticationException::class)
     fun rethrowSecurity(ex: Exception): Nothing = throw ex
 
@@ -90,6 +143,10 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         status: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any> {
+        val globalErrors =
+            ex.bindingResult.globalErrors.map { error ->
+                FieldErrorDetail("", error.code ?: "Invalid", error.defaultMessage ?: "")
+            }
         val fieldErrors =
             ex.bindingResult.fieldErrors.map { error ->
                 val field = toDotPath(error.field)
@@ -107,7 +164,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
                     }
                 }
             }
-        return validationProblem(ex, fieldErrors, request)
+        return validationProblem(ex, fieldErrors + globalErrors, request)
     }
 
     override fun handleHandlerMethodValidationException(
@@ -118,13 +175,21 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any> {
         val fieldErrors =
             ex.parameterValidationResults.flatMap { result ->
-                val name =
-                    result.methodParameter.parameterName
-                        ?: "arg${result.methodParameter.parameterIndex}"
+                val container = result.containerIndex ?: result.containerKey
+                val prefix =
+                    if (result is ParameterErrors) {
+                        listOfNotNull(container)
+                    } else {
+                        listOfNotNull(
+                            result.methodParameter.parameterName
+                                ?: "arg${result.methodParameter.parameterIndex}",
+                            container,
+                        )
+                    }
                 result.resolvableErrors.map { error ->
-                    val field = (error as? FieldError)?.field?.let(::toDotPath) ?: name
+                    val own = (error as? FieldError)?.field?.let(::toDotPath)
                     FieldErrorDetail(
-                        field,
+                        (prefix + listOfNotNull(own)).joinToString("."),
                         error.codes?.firstOrNull()?.substringBefore('.') ?: "Invalid",
                         error.defaultMessage ?: "",
                     )
@@ -204,15 +269,28 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any>? {
         val response = super.handleExceptionInternal(ex, body, headers, statusCode, request)
-        val problem = response?.body as? ProblemDetail ?: return response
-        if (problem.properties?.containsKey("code") != true) {
-            problem.setProperty("code", frameworkCode(statusCode.value()))
-            problem.detail = frameworkDetail(statusCode.value())
+        if (response?.body !is ProblemDetail) return response
+        val status = statusCode.value()
+        val sanitized =
+            ProblemDetail.forStatusAndDetail(statusCode, frameworkDetail(status)).also {
+                it.setProperty("code", frameworkCode(status))
+            }
+        return finish(response, sanitized, request)
+    }
+
+    private fun finish(
+        response: ResponseEntity<Any>,
+        body: ProblemDetail,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        if (body.instance == null && request is ServletWebRequest) {
+            body.instance = problemInstance(request.request.requestURI)
         }
-        if (problem.instance == null && request is ServletWebRequest) {
-            problem.instance = problemInstance(request.request.requestURI)
-        }
-        return response
+        return ResponseEntity
+            .status(response.statusCode)
+            .headers(response.headers)
+            .contentType(MediaType.APPLICATION_PROBLEM_JSON)
+            .body(body)
     }
 
     private fun hasFieldPath(ex: JacksonException): Boolean =
@@ -250,18 +328,22 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any> {
         val errorCode = CommonErrorCode.VALIDATION_FAILED
         val body = errorCode.toProblemDetail()
-        body.setProperty("fieldErrors", fieldErrors)
+        body.setProperty(
+            "fieldErrors",
+            fieldErrors.sortedWith(compareBy({ it.field }, { it.code })),
+        )
         return respond(ex, body, errorCode.status, request)
     }
 
     private fun respond(
         ex: Exception,
         body: ProblemDetail,
-        status: HttpStatus,
+        status: HttpStatusCode,
         request: WebRequest,
-    ): ResponseEntity<Any> =
-        handleExceptionInternal(ex, body, HttpHeaders(), status, request)
-            ?: ResponseEntity.status(status).body(body)
+    ): ResponseEntity<Any> {
+        val response = super.handleExceptionInternal(ex, body, HttpHeaders(), status, request)
+        return finish(response ?: ResponseEntity.status(status).body(body), body, request)
+    }
 }
 
 private const val UNIQUE_VIOLATION = "23505"

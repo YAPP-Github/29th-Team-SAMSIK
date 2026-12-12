@@ -22,9 +22,16 @@ class ContainerErrorController(
     ) {
         if (response.isCommitted) return
         val status =
-            (request.getAttribute(RequestDispatcher.ERROR_STATUS_CODE) as? Int)
-                ?.takeIf { it in HTTP_ERROR_RANGE }
-                ?: 500
+            when (
+                val attribute =
+                    request.getAttribute(
+                        RequestDispatcher.ERROR_STATUS_CODE,
+                    ) as? Int
+            ) {
+                null -> 404
+                in HTTP_ERROR_RANGE -> attribute
+                else -> 500
+            }
         val requestUri = request.getAttribute(RequestDispatcher.ERROR_REQUEST_URI) as? String
         if (status >= 500) {
             val cause = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) as? Throwable

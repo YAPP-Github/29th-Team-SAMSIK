@@ -3,6 +3,10 @@ package com.samsik.fixture
 import com.samsik.global.exception.BusinessException
 import com.samsik.global.exception.ErrorCode
 import jakarta.servlet.http.HttpServletResponse
+import jakarta.validation.Constraint
+import jakarta.validation.ConstraintValidator
+import jakarta.validation.ConstraintValidatorContext
+import jakarta.validation.Payload
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Email
 import jakarta.validation.constraints.Max
@@ -12,9 +16,17 @@ import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Positive
 import jakarta.validation.constraints.Size
 import org.slf4j.MDC
+import org.springframework.dao.CannotAcquireLockException
+import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
+import org.springframework.dao.QueryTimeoutException
+import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.http.HttpStatus
+import org.springframework.http.HttpStatusCode
+import org.springframework.http.ProblemDetail
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -24,7 +36,9 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RequestPart
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.multipart.MultipartFile
+import org.springframework.web.server.ResponseStatusException
 import java.sql.SQLException
+import kotlin.reflect.KClass
 
 enum class ExampleErrorCode(
     override val status: HttpStatus,
@@ -35,6 +49,22 @@ enum class ExampleErrorCode(
     ;
 
     override val code: String get() = name
+}
+
+@Target(AnnotationTarget.CLASS)
+@Retention(AnnotationRetention.RUNTIME)
+@Constraint(validatedBy = [ValidRangeValidator::class])
+annotation class ValidRange(
+    val message: String = "범위가 올바르지 않습니다.",
+    val groups: Array<KClass<*>> = [],
+    val payload: Array<KClass<out Payload>> = [],
+)
+
+class ValidRangeValidator : ConstraintValidator<ValidRange, ExampleController.RangeRequest> {
+    override fun isValid(
+        value: ExampleController.RangeRequest,
+        context: ConstraintValidatorContext,
+    ) = value.from <= value.to
 }
 
 @RestController
@@ -92,6 +122,72 @@ class ExampleController {
     fun order(
         @Valid @RequestBody request: OrderRequest,
     ) = ExampleResponse("order ${request.items.size}")
+
+    @PostMapping("/examples/list-body")
+    fun listBody(
+        @Valid @RequestBody items: List<ItemRequest>,
+    ) = ExampleResponse("list ${items.size}")
+
+    @PostMapping("/examples/map-body")
+    fun mapBody(
+        @Valid @RequestBody items: Map<String, ItemRequest>,
+    ) = ExampleResponse("map ${items.size}")
+
+    @ValidRange
+    data class RangeRequest(
+        val from: Int,
+        val to: Int,
+    )
+
+    @PostMapping("/examples/range")
+    fun range(
+        @Valid @RequestBody request: RangeRequest,
+    ) = ExampleResponse("range ${request.to - request.from}")
+
+    @GetMapping("/examples/fail")
+    fun fail(
+        @RequestParam kind: String,
+    ): ExampleResponse =
+        throw when (kind) {
+            "optimistic" -> {
+                OptimisticLockingFailureException("version conflict secret")
+            }
+
+            "pessimistic" -> {
+                CannotAcquireLockException("deadlock secret")
+            }
+
+            "resource" -> {
+                DataAccessResourceFailureException("connection secret")
+            }
+
+            "timeout" -> {
+                QueryTimeoutException("slow secret")
+            }
+
+            "transient" -> {
+                TransientDataAccessResourceException("transient secret")
+            }
+
+            "error-response" -> {
+                ErrorResponseException(
+                    HttpStatusCode.valueOf(418),
+                    ProblemDetail
+                        .forStatusAndDetail(
+                            HttpStatusCode.valueOf(418),
+                            "secret-detail",
+                        ).also {
+                            it.setProperty("code", "CUSTOM")
+                            it.setProperty("leak", "secret-property")
+                        },
+                    null,
+                )
+            }
+
+            else -> {
+                ResponseStatusException(HttpStatus.CONFLICT, "secret-reason")
+            }
+        }
 
     data class CountItem(
         val count: Int,
@@ -154,6 +250,11 @@ class ExampleController {
             hasNext = (query.page + 1L) * query.size < total,
         )
     }
+
+    @PostMapping("/examples/form")
+    fun form(
+        @RequestParam name: String,
+    ) = ExampleResponse(name)
 
     @GetMapping("/examples/header")
     fun header(

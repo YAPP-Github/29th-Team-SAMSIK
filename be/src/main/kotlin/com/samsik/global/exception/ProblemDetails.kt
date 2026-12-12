@@ -1,7 +1,6 @@
 package com.samsik.global.exception
 
 import jakarta.servlet.http.HttpServletResponse
-import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
@@ -18,12 +17,26 @@ private val FIXED_STATUS_CODES =
         CommonErrorCode.AUTHENTICATION_REQUIRED,
         CommonErrorCode.ACCESS_DENIED,
         CommonErrorCode.INTERNAL_SERVER_ERROR,
+        CommonErrorCode.SERVICE_UNAVAILABLE,
+    )
+
+private val FRAMEWORK_CODES =
+    mapOf(
+        400 to "BAD_REQUEST",
+        404 to "NOT_FOUND",
+        405 to "METHOD_NOT_ALLOWED",
+        406 to "NOT_ACCEPTABLE",
+        408 to "REQUEST_TIMEOUT",
+        409 to "CONFLICT",
+        413 to "PAYLOAD_TOO_LARGE",
+        415 to "UNSUPPORTED_MEDIA_TYPE",
+        429 to "TOO_MANY_REQUESTS",
     )
 
 fun frameworkCode(status: Int): String =
     FIXED_STATUS_CODES.firstOrNull { it.status.value() == status }?.code
-        ?: HttpStatus.resolve(status)?.name
-        ?: "ERROR"
+        ?: FRAMEWORK_CODES[status]
+        ?: "HTTP_$status"
 
 fun frameworkDetail(status: Int): String =
     FIXED_STATUS_CODES.firstOrNull { it.status.value() == status }?.message
@@ -33,8 +46,9 @@ fun frameworkDetail(status: Int): String =
             405 -> "허용하지 않는 요청 방식입니다."
             406, 415 -> "지원하지 않는 요청 형식입니다."
             408 -> "요청 시간이 초과되었습니다."
+            409 -> "요청을 처리할 수 없는 상태입니다."
             413 -> "요청 본문이 너무 큽니다."
-            503 -> "서비스를 일시적으로 사용할 수 없습니다. 잠시 후 다시 시도해 주세요."
+            429 -> "요청이 너무 많습니다. 잠시 후 다시 시도해 주세요."
             else -> "요청을 처리할 수 없습니다."
         }
 

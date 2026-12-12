@@ -5,21 +5,26 @@ import com.samsik.RawHttp
 import com.samsik.RawResponse
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.extension.ExtendWith
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.system.CapturedOutput
 import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.http.MediaType
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @IntegrationTest
 @ExtendWith(OutputCaptureExtension::class)
 class ContainerErrorTest(
     @LocalServerPort private val port: Int,
+    @Autowired private val mockMvc: MockMvc,
 ) {
     private val jsonMapper = JsonMapper.builder().build()
 
@@ -37,6 +42,7 @@ class ContainerErrorTest(
         raw: String,
         status: Int,
         code: String,
+        detail: String = frameworkDetail(status),
     ): Pair<RawResponse, JsonNode> {
         val response = http.exchange(raw)
         assertEquals(status, response.status, response.body)
@@ -47,10 +53,14 @@ class ContainerErrorTest(
         val body = jsonMapper.readTree(response.body)
         assertEquals(status, body.path("status").asInt())
         assertEquals(code, body.path("code").asString())
-        assertEquals(frameworkDetail(status), body.path("detail").asString())
+        assertEquals(detail, body.path("detail").asString())
         assertTrue(body.path("title").asString().isNotBlank())
         val allowed = setOf("status", "title", "detail", "instance", "code")
-        assertEquals(allowed, body.propertyNames().asSequence().toSet(), response.body)
+        assertEquals(
+            allowed,
+            body.propertyNames().asSequence().toSet() - "fieldErrors",
+            response.body,
+        )
         return response to body
     }
 
@@ -104,45 +114,50 @@ class ContainerErrorTest(
     }
 
     @Test
-    fun `디스패치 전에 Tomcat이 거절하는 잘못된 URL도 problem json이다`() {
-        val (response, pct) = problem(request("GET", "/%zz"), 400, "BAD_REQUEST")
-        assertEquals("/%25zz", pct.path("instance").asString())
-        assertNull(response.headers["x-request-id"])
-        problem(request("GET", "/examples/%ff"), 400, "BAD_REQUEST")
-        problem(request("GET", "/exam\u0001ples"), 400, "BAD_REQUEST")
-        problem(request("GET", "/examples%2Fx"), 400, "BAD_REQUEST")
-        problem(request("GET", "/examples%00"), 400, "BAD_REQUEST")
-    }
-
-    @Test
-    fun `디스패치 전에 Tomcat이 거절하는 과도하게 긴 URI와 헤더도 problem json이다`() {
+    fun `서블릿에 닿기 전 Tomcat이 거절하는 요청은 JSON이 아닌 HTML이다`() {
         val big = "a".repeat(20_000)
-        val (_, uri) = problem(request("GET", "/$big"), 400, "BAD_REQUEST")
-        assertEquals("/", uri.path("instance").asString())
-        problem(request("GET", "/examples", "X-Big: $big"), 400, "BAD_REQUEST")
+        val cases =
+            mapOf(
+                request("GET", "/%zz") to 400,
+                request("GET", "/$big") to 400,
+                request("GET", "/examples", "X-Big: $big") to 400,
+                request("POST", "/examples", "Content-Length: abc") to 400,
+                request("GET", "/examples?" + "a=b&".repeat(15_000)) to 400,
+                "GET /examples HTTP/9.9\r\nHost: x\r\nConnection: close\r\n\r\n" to 505,
+                request("POST", "/examples", "Transfer-Encoding: foo") to 501,
+            )
+        cases.forEach { (raw, status) ->
+            val response = http.exchange(raw)
+            assertEquals(status, response.status)
+            assertTrue(response.contentType.orEmpty().startsWith("text/html"), response.contentType)
+        }
     }
 
     @Test
-    fun `디스패치 전에 Tomcat이 거절하는 잘못된 Content-Length도 problem json이다`() {
-        problem(request("POST", "/examples", "Content-Length: abc"), 400, "BAD_REQUEST")
-        problem(request("POST", "/examples", "Content-Length: -1"), 400, "BAD_REQUEST")
-        problem(
-            request("POST", "/examples", "Content-Length: 2", "Content-Length: 3") + "ab",
-            400,
-            "BAD_REQUEST",
-        )
+    fun `깨진 멀티파트는 400 VALIDATION_FAILED이고 폼 파라미터 수 초과는 413이다`() {
+        val multipart =
+            "POST /examples/upload HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" +
+                "Content-Type: multipart/form-data\r\nContent-Length: 2\r\n\r\nab"
+        val (_, body) = problem(multipart, 400, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
+        assertEquals(0, body.path("fieldErrors").size())
+        val form = { count: Int ->
+            "POST /examples/form HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" +
+                "Content-Type: application/x-www-form-urlencoded\r\n" +
+                "Content-Length: ${count * 4}\r\n\r\n" + "a=b&".repeat(count)
+        }
+        problem(form(15_000), 413, "PAYLOAD_TOO_LARGE")
     }
 
     @Test
-    fun `디스패치 전에 Tomcat이 거절하는 프로토콜 오류도 problem json이다`() {
-        problem("GARBAGE\r\n\r\n", 400, "BAD_REQUEST")
-        problem("GET /examples HTTP/1.1\r\nConnection: close\r\n\r\n", 400, "BAD_REQUEST")
-        problem(
-            "GET /examples HTTP/9.9\r\nHost: x\r\nConnection: close\r\n\r\n",
-            505,
-            "HTTP_VERSION_NOT_SUPPORTED",
-        )
-        problem(request("POST", "/examples", "Transfer-Encoding: foo"), 501, "NOT_IMPLEMENTED")
+    fun `status 속성이 없는 error 직접 호출은 오류 로그 없이 404 problem json이다`(output: CapturedOutput) {
+        mockMvc
+            .get("/error") { with(user("tester")) }
+            .andExpect {
+                status { isNotFound() }
+                content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.code") { value("NOT_FOUND") }
+            }
+        assertFalse("컨테이너 수준 오류" in output.all, output.all)
     }
 
     @Test
