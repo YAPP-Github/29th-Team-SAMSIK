@@ -11,6 +11,7 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
+import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.context.request.ServletWebRequest
@@ -122,7 +123,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
                 )
             return validationProblem(ex, listOf(detail), request)
         }
-        return super.handleHttpMessageNotReadable(ex, headers, status, request)
+        return validationProblem(ex, emptyList(), request)
     }
 
     override fun handleTypeMismatch(
@@ -131,9 +132,19 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         status: HttpStatusCode,
         request: WebRequest,
     ): ResponseEntity<Any> {
-        val body = ProblemDetail.forStatusAndDetail(status, "요청 값의 형식을 확인해 주세요.")
-        return handleExceptionInternal(ex, body, headers, status, request)
-            ?: ResponseEntity.status(status).body(body)
+        val detail =
+            FieldErrorDetail(ex.propertyName ?: "value", "TypeMismatch", "형식이 올바르지 않습니다.")
+        return validationProblem(ex, listOf(detail), request)
+    }
+
+    override fun handleMissingServletRequestParameter(
+        ex: MissingServletRequestParameterException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        val detail = FieldErrorDetail(ex.parameterName, "Required", "필수 값입니다.")
+        return validationProblem(ex, listOf(detail), request)
     }
 
     override fun handleExceptionInternal(
@@ -147,12 +158,22 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         val problem = response?.body as? ProblemDetail ?: return response
         if (problem.properties?.containsKey("code") != true) {
             problem.setProperty("code", HttpStatus.resolve(statusCode.value())?.name ?: "ERROR")
+            problem.detail = frameworkDetail(statusCode.value())
         }
         if (problem.instance == null && request is ServletWebRequest) {
             problem.instance = URI.create(request.request.requestURI)
         }
         return response
     }
+
+    private fun frameworkDetail(status: Int): String =
+        when (status) {
+            400 -> "요청을 확인해 주세요."
+            404 -> "요청한 경로를 찾을 수 없습니다."
+            405 -> "허용하지 않는 요청 방식입니다."
+            406, 415 -> "지원하지 않는 요청 형식입니다."
+            else -> "요청을 처리할 수 없습니다."
+        }
 
     private fun isRequiredViolation(ex: DatabindException): Boolean =
         ex is KotlinInvalidNullException ||

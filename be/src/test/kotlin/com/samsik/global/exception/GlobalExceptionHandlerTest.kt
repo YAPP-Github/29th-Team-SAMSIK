@@ -52,7 +52,7 @@ class GlobalExceptionHandlerTest(
     }
 
     @Test
-    fun `JSON 형식 오류는 400을 반환하고 fieldErrors는 없다`() {
+    fun `JSON 형식 오류도 VALIDATION_FAILED이고 fieldErrors는 비어 있다`() {
         mockMvc
             .post("/examples") {
                 contentType = MediaType.APPLICATION_JSON
@@ -60,8 +60,8 @@ class GlobalExceptionHandlerTest(
             }.andExpect {
                 status { isBadRequest() }
                 jsonPath("$.status") { value(400) }
-                jsonPath("$.code") { value("BAD_REQUEST") }
-                jsonPath("$.fieldErrors") { doesNotExist() }
+                jsonPath("$.code") { value("VALIDATION_FAILED") }
+                jsonPath("$.fieldErrors") { isEmpty() }
             }
     }
 
@@ -113,7 +113,9 @@ class GlobalExceptionHandlerTest(
                 .get("/examples/page") { param("page", "abc-secret") }
                 .andExpect {
                     status { isBadRequest() }
-                    jsonPath("$.code") { value("BAD_REQUEST") }
+                    jsonPath("$.code") { value("VALIDATION_FAILED") }
+                    jsonPath("$.fieldErrors[0].field") { value("page") }
+                    jsonPath("$.fieldErrors[0].code") { value("TypeMismatch") }
                 }.andReturn()
                 .response
                 .contentAsString
@@ -200,7 +202,9 @@ class GlobalExceptionHandlerTest(
     fun `필수 파라미터 누락은 400을 반환한다`() {
         mockMvc.get("/examples/page").andExpect {
             status { isBadRequest() }
-            jsonPath("$.code") { value("BAD_REQUEST") }
+            jsonPath("$.code") { value("VALIDATION_FAILED") }
+            jsonPath("$.fieldErrors[0].field") { value("page") }
+            jsonPath("$.fieldErrors[0].code") { value("Required") }
             jsonPath("$.instance") { value("/examples/page") }
         }
     }
@@ -210,6 +214,7 @@ class GlobalExceptionHandlerTest(
         mockMvc.post("/examples/page").andExpect {
             status { isMethodNotAllowed() }
             jsonPath("$.code") { value("METHOD_NOT_ALLOWED") }
+            jsonPath("$.detail") { value("허용하지 않는 요청 방식입니다.") }
         }
     }
 
