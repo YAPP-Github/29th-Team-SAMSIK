@@ -1,0 +1,4 @@
+# PROD 서버용. 접속 정보는 환경변수로 주입한다.
+logging:
+  level:
+    com.samsik: info
