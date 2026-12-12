@@ -136,6 +136,7 @@ curl localhost:8080/actuator/health
 ### 인증과 CORS
 
 - 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health` 외 모두 401 (없는 경로도 404가 아니라 401)
+  - 예외: 명세 노출이 켜진 `local`, `dev`의 `/v3/api-docs*`, `/swagger-ui*`
 - 고정 `code`
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
   - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
@@ -147,9 +148,11 @@ curl localhost:8080/actuator/health
 - 허용된 origin의 401, 403 응답에도 CORS 헤더가 붙어 본문 읽기 가능
 - 허용되지 않은 origin은 응답을 읽을 수 없고 fetch는 `TypeError`
   -> 새 FE 도메인(프리뷰 포함)은 BE의 `CORS_ALLOWED_ORIGINS`에 추가해야 호출 가능
-- refresh token HttpOnly 쿠키 도입 후에는 요청에 `credentials: "include"` 필수
-  - BE는 `Access-Control-Allow-Credentials: true`와 정확한 origin 응답
-  - mutator의 `fetch`에 미리 반영해도 무방
+- 지금은 쿠키를 쓰지 않으므로 `credentials: "include"` 금지
+  - BE가 `Access-Control-Allow-Credentials`를 응답하지 않아 CORS로 거절
+  - refresh token HttpOnly 쿠키 도입 PR에서 BE가 `true`로 바꾸고 FE가 `include`로 전환
+- 기본 URL과 경로를 이어 붙일 때 `//` 금지 (끝 `/`가 있는 `baseUrl`과 `/`로 시작하는 경로)
+  - 보안 필터가 `//`와 `;`가 든 경로를 400으로 거절, 이 응답은 CORS 헤더가 없어 브라우저의 본문 읽기 불가
 
 ### 요청 값
 

@@ -121,34 +121,50 @@ com.samsik/
 - 기본 차단: `anyRequest().authenticated()`
   - 전역 `permitAll`, `/**` 허용, 무제한 CORS 금지
   - 공개 경로 추가는 경로 단위로 명시, 사유를 PR에 기재
-  - 인증 없는 호출은 없는 경로도 404가 아니라 401
+  - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 `local`, `dev`의 문서 경로 제외)
 - 공개 경로
   - `/actuator/health`: 컨테이너 헬스체크와 ALB가 의존, 인증 없이 200 유지
-  - health 하위 경로와 그 밖의 actuator는 닫힘, liveness와 readiness 그룹 도입 시 해당 경로만 추가
-  - 명세와 Swagger UI: `springdoc.api-docs.enabled`, `springdoc.swagger-ui.enabled`가 켜진 환경에서만 열림
+  - health 하위 경로와 그 밖의 actuator는 인증 여부와 무관하게 닫힘(`denyAll`)
+    - 이유: 인증 도입 뒤 노출 설정이 바뀌어도 로그인 사용자에게 `env`, `heapdump`가 열리지 않게 함
+    - liveness와 readiness 그룹 도입 시 해당 경로만 추가
+  - 명세와 Swagger UI: `springdoc.api-docs.enabled`, `springdoc.swagger-ui.enabled`가 켜진 환경에서만 GET, HEAD 허용
     - 프로파일 이름으로 분기 금지, 새 프로파일은 닫힌 채 시작
+    - `prod`는 `application-prod.yaml`에서 `false`로 고정, 켜면 기동 실패
 - 오류 응답: 형식은 "예외 처리"와 동일
   - 인증 없음: 401 `AUTHENTICATION_REQUIRED`
   - 인증됨, 권한 부족: 403 `ACCESS_DENIED`
   - `SecurityProblemHandler`가 필터 단계에서 작성, `ErrorCode.toProblemDetail`을 `GlobalExceptionHandler`와 공용
   - 공통 처리기는 `AccessDeniedException`, `AuthenticationException`을 다시 던져 Security가 처리
     - 제거하면 메서드 보안의 거절이 `Exception` 처리기로 가서 500 응답
+- 메서드 보안: `SecurityConfig`의 `@EnableMethodSecurity`로 활성, `@PreAuthorize` 사용 가능
+  - 테스트 전용 설정에서 켜지 말 것: 운영에서 조용히 무시되는 결함이 테스트에 가려짐
 - 상태 비저장: 세션, form login, HTTP Basic, logout, 요청 캐시 미사용
 - CSRF 비활성
   - 사유: 쿠키 등 브라우저가 자동 전송하는 인증 수단이 없음, 토큰은 FE가 헤더에 직접 지정
-  - 재검토 시점: refresh token HttpOnly 쿠키 도입 PR
-    - 쿠키가 자동 전송되는 POST 엔드포인트가 생기는 시점
-    - 방어 후보: SameSite, 쿠키 Path 제한, Origin 검증
+  - 위험해지는 변경: 쿠키를 읽는 POST(`/auth/refresh`, `/auth/logout` 등)나 쿠키로 전달하는 액세스 토큰
+    - 크로스 사이트 form POST는 preflight 없는 단순 요청, 공격자는 응답을 못 읽어도 토큰 회전과 폐기가 가능
+  - 쿠키 도입 PR의 필수 조건
+    - 해당 엔드포인트에 `CsrfFilter` 적용 또는 사용자 지정 헤더 + Origin 허용 목록 검증을 CORS 설정과 독립적으로 구현
+    - SameSite만으로는 불충분: 다른 등록 도메인이면 `SameSite=None`이 필요해 보호 불가, 형제 서브도메인이면 서브도메인 탈취로 우회
+  - 현재 허용 외 Origin의 POST가 CORS 필터에서 403으로 막히는 동작은 우연한 방어
+    - `app.cors.allowed-origins`가 비면 검사 자체가 없어 CSRF 대책으로 취급 금지
 - CORS: `app.cors.allowed-origins`(환경변수 `CORS_ALLOWED_ORIGINS`, 쉼표 구분)의 정확한 origin만 허용
   - `local`은 `http://localhost:3000`, `dev`와 `prod`는 환경변수 주입
   - 코드에 기본 origin 없음, 빈 값은 CORS 비활성
-  - `*`, 패턴, 경로, 끝 `/`, 대문자는 기동 실패
+  - 브라우저가 보내는 형태만 허용, 나머지는 기동 실패
+    - `*`, 패턴, 경로, 끝 `/`, 대문자, userinfo, 끝 `.` 호스트
+    - 기본 포트(`:443`, `:80`), 빈 포트, 범위 밖 포트: 브라우저 Origin과 일치하지 않아 조용히 동작하지 않기 때문
+    - `http`는 `localhost`, `127.0.0.1`, `[::1]`만, 그 밖은 `https`
   - 메서드: GET, POST, OPTIONS
   - 헤더: `Content-Type`, `Authorization`
-  - `allowCredentials=true`, `maxAge` 3600초
-    - 쿠키 도입을 대비해 origin 정확 일치 유지, `allowedOriginPatterns` 금지
+  - `allowCredentials=false`, `maxAge` 3600초
+    - 쿠키 도입 PR에서 `true`로 변경, 그 전까지 최소 권한 유지
+    - origin 정확 일치 유지, `allowedOriginPatterns` 금지
   - preflight는 인증 전에 응답, OPTIONS 허용 규칙 추가 금지
   - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
+- ALB 뒤 동작: `server.forward-headers-strategy=native`
+  - 없으면 서버가 요청을 `http`로 보고 브라우저의 같은 출처 `Origin: https://...`를 CORS로 거절(403), HSTS도 미전송
+  - 전제: 컨테이너는 ALB 보안 그룹으로만 접근, `X-Forwarded-*`를 신뢰하는 구조
 - 컨테이너 수준 오류(`sendError`로 시작한 ERROR 디스패치)는 `/error`에서 원래 상태 유지
   - 본문은 Spring Boot 기본 JSON, 공통 오류 형식 아님
 - `UserDetailsServiceAutoConfiguration` 제외: 기본 사용자 생성과 비밀번호 로그 방지
