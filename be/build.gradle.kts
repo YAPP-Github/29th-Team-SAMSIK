@@ -4,6 +4,7 @@ plugins {
     kotlin("jvm") version "2.4.21"
     kotlin("plugin.spring") version "2.4.21"
     id("org.springframework.boot") version "4.2.0"
+    id("com.diffplug.spotless") version "8.12.0"
 }
 
 group = "com.samsik"
@@ -46,6 +47,16 @@ kotlin {
     }
 }
 
+spotless {
+    kotlin {
+        target("src/**/*.kt")
+        ktlint("1.8.0")
+    }
+    kotlinGradle {
+        target("*.gradle.kts")
+        ktlint("1.8.0")
+    }
+}
 
 tasks.withType<Test> {
     useJUnitPlatform()
