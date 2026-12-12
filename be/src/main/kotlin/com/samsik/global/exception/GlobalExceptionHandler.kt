@@ -2,6 +2,7 @@ package com.samsik.global.exception
 
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
@@ -20,6 +21,7 @@ import tools.jackson.databind.DatabindException
 import tools.jackson.databind.exc.InvalidNullException
 import tools.jackson.module.kotlin.KotlinInvalidNullException
 import java.net.URI
+import java.sql.SQLException
 
 @RestControllerAdvice
 class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
@@ -35,6 +37,23 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             log.error("업무 예외: {}", errorCode.code, ex)
         }
         return problem(ex, errorCode, ex.message ?: errorCode.message, request)
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException::class)
+    fun handleDataIntegrity(
+        ex: DataIntegrityViolationException,
+        request: WebRequest,
+    ): ResponseEntity<Any> {
+        val unique =
+            generateSequence<Throwable>(ex) { it.cause }.any {
+                it is SQLException &&
+                    it.sqlState == UNIQUE_VIOLATION
+            }
+        return if (unique) {
+            problem(ex, CommonErrorCode.DATA_CONFLICT, request = request)
+        } else {
+            handleUnexpected(ex, request)
+        }
     }
 
     @ExceptionHandler(Exception::class)
@@ -181,3 +200,5 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         handleExceptionInternal(ex, body, HttpHeaders(), status, request)
             ?: ResponseEntity.status(status).body(body)
 }
+
+private const val UNIQUE_VIOLATION = "23505"

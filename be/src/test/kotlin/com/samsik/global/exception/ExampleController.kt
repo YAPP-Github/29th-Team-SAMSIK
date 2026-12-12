@@ -3,12 +3,14 @@ package com.samsik.global.exception
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
+import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.sql.SQLException
 
 enum class ExampleErrorCode(
     override val status: HttpStatus,
@@ -61,6 +63,20 @@ class ExampleController {
     @PostMapping("/examples/conflict")
     fun conflict(): ExampleResponse =
         throw BusinessException(ExampleErrorCode.EXAMPLE_ALREADY_EXISTS)
+
+    @PostMapping("/examples/race")
+    fun race(): ExampleResponse =
+        throw DataIntegrityViolationException(
+            "could not execute statement",
+            SQLException("duplicate key value violates unique constraint uk_secret_index", "23505"),
+        )
+
+    @PostMapping("/examples/not-null")
+    fun notNull(): ExampleResponse =
+        throw DataIntegrityViolationException(
+            "could not execute statement",
+            SQLException("null value in column secret_column", "23502"),
+        )
 
     @GetMapping("/examples/boom")
     fun boom(): ExampleResponse =

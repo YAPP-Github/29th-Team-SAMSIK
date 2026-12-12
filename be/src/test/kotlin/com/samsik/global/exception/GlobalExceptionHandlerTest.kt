@@ -173,4 +173,26 @@ class GlobalExceptionHandlerTest(
                 .contentAsString
         check(!body.contains("secret-x")) { body }
     }
+
+    @Test
+    fun `유니크 제약 위반은 409를 반환하고 제약 이름을 담지 않는다`() {
+        val body =
+            mockMvc
+                .post("/examples/race")
+                .andExpect {
+                    status { isConflict() }
+                    jsonPath("$.code") { value("DATA_CONFLICT") }
+                }.andReturn()
+                .response
+                .contentAsString
+        check(!body.contains("uk_secret_index")) { body }
+    }
+
+    @Test
+    fun `유니크 외 제약 위반은 500을 반환한다`() {
+        mockMvc.post("/examples/not-null").andExpect {
+            status { isInternalServerError() }
+            jsonPath("$.code") { value("INTERNAL_SERVER_ERROR") }
+        }
+    }
 }
