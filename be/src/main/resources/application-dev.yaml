@@ -1,3 +1,9 @@
 logging:
   level:
     com.samsik: debug
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
