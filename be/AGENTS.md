@@ -105,11 +105,37 @@ com.samsik/
 - Service: 유스케이스, 트랜잭션, Entity와 DTO 변환 담당
 - Entity의 API 직접 반환 금지
   -> 변환은 DTO `companion object`의 `of`, `from`
-- Entity 규칙
-  - `data class` 금지
-  - 외부 setter 금지, 생성 함수와 의미 있는 메서드로 상태 변경
 - Repository의 API Request, Response DTO import 금지
 - 단순 CRUD는 Entity와 ID 사용, 복잡한 조회 조건이나 Projection에만 조회용 DTO
+
+## Entity와 JPA
+
+- 클래스: 일반 `class` 사용, `data class` 금지
+  - `plugin.jpa`, `allOpen` 적용 완료, 신규 어노테이션 추가 시 `build.gradle.kts` 확인
+- 상태 변경: 외부 setter 금지, 생성 함수와 의미 있는 메서드 사용
+- 식별자: DB 생성 ID 선언 `var id: Long? = null`, setter는 `protected set`
+  - `0L` 같은 센티널 값 금지
+- 동등성
+  - `equals`: ID 기준
+  - `hashCode`: 클래스 기준 상수
+  - `toString`: 지연 로딩 연관 제외
+  -> 필드 전체 기준 `equals`는 상태 변경과 프록시에서 `Set`, `Map` 오동작 유발
+- 필수 컬럼은 비null, `lateinit`은 생명주기가 안전한 경우만
+- 중복 방지: DB 유니크 제약 필수, Service의 사전 조회는 명확한 오류 응답용
+  - 사전 조회 통과 후 경합으로 제약 위반 시 공통 처리기가 409 `DATA_CONFLICT` 응답
+  - 유니크 외 제약 위반은 500
+- 조회 성능
+  - N+1 판단 근거: SQL 로그와 쿼리 수, 어노테이션 추측 금지
+  - 해결 수단: `@EntityGraph`, `JOIN FETCH`, 배치 페치, DTO Projection
+  - `FetchType.EAGER` 일괄 적용 금지
+  - 컬렉션 fetch join과 페이징 병행 시 트레이드오프 명시
+- 지연 로딩: `open-in-view` 비활성, DTO 변환은 Service 트랜잭션 내부
+- 연관관계
+  - 양방향은 도메인 메서드에서 양쪽 동시 갱신
+  - `orphanRemoval`과 cascade remove는 동작이 달라 구분해서 선택
+- 벌크 update, delete는 영속성 컨텍스트와 콜백 우회
+  -> 이후 조회에서 이전 값 잔존 위험
+- 동시 수정이 문제 되는 엔티티는 `@Version` 적용
 
 ## 데이터베이스
 
