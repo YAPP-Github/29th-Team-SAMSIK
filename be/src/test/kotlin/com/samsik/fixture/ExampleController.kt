@@ -1,5 +1,7 @@
-package com.samsik.global.exception
+package com.samsik.fixture
 
+import com.samsik.global.exception.BusinessException
+import com.samsik.global.exception.ErrorCode
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank

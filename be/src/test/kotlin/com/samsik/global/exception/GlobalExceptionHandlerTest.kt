@@ -1,5 +1,7 @@
 package com.samsik.global.exception
 
+import com.samsik.fixture.ExampleController
+import com.samsik.fixture.ExampleErrorCode
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
