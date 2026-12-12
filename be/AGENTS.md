@@ -1,18 +1,28 @@
 # BE 코드 작성 규칙
 
-`be/`에서 AI 도구와 사람이 같이 따르는 기준이다. 브랜치, 커밋, PR, 명세 같은 저장소 공통 규칙은 루트 [AGENTS.md](../AGENTS.md)를 따른다. 실행 방법과 환경변수는 [README](README.md)에 있다.
-규칙은 놓칠 수 있지만 테스트와 CI는 놓치지 않는다. 같은 실수가 반복되면 여기에 규칙을 추가한다.
+`be/`에서 AI 도구와 사람이 함께 따르는 기준
+
+- 저장소 공통 규칙(브랜치, 커밋, PR, 명세): 루트 [AGENTS.md](../AGENTS.md)
+- 실행 방법, 환경변수: [README](README.md)
+- 규칙 누락은 가능, 테스트와 CI가 최종 방어선
+  -> 같은 실수 반복 시 이 문서에 규칙 추가
 
 ## 스택
 
-Kotlin · Spring Boot 4.2 · Java 25 · Gradle · PostgreSQL · Flyway · Spotless(ktlint)
+- 언어, 런타임: Kotlin, Java 25
+- 프레임워크: Spring Boot 4.2
+- 빌드, 포맷: Gradle, Spotless(ktlint)
+- DB: PostgreSQL, Flyway
 
-- 인증(Spring Security)은 아직 도입하지 않았다. 정해지면 별도 작업으로 추가한다.
-- 의존성은 처음 쓰는 기능 PR에서 추가한다. 쓰지 않는 의존성과 공통 추상 클래스를 미리 만들지 않는다.
+- 인증(Spring Security) 미도입
+  -> 방식 확정 후 별도 작업으로 추가
+- 의존성은 처음 쓰는 기능 PR에서 추가
+  - 쓰지 않는 의존성 선제 추가 금지
+  - 공통 추상 클래스 선제 생성 금지
 
 ## 패키지
 
-싱글 모듈이고 기본 패키지는 `com.samsik`이다. 도메인 단위로 묶고 안에서 계층을 나눈다.
+싱글 모듈, 기본 패키지 `com.samsik`, 도메인 단위로 묶고 안에서 계층 분리
 
 ```
 com.samsik/
@@ -21,20 +31,22 @@ com.samsik/
     controller/  service/  repository/  entity/  dto/
 ```
 
-- 도메인 이름은 명세의 도메인을 따른다. 기능을 지울 때 도메인 폴더 하나를 지우면 끝나야 한다.
-- 실제 코드가 없는 패키지는 만들지 않는다. 필요할 때 만든다.
-- Controller는 Repository에 직접 접근하지 않는다. 업무 처리는 Service가 한다.
-- 다른 도메인의 데이터는 그 도메인의 Service를 통해서만 쓴다. 다른 도메인의 Repository나 Entity를 직접 쓰지 않는다.
-- 테스트는 본 코드와 같은 패키지 구조를 따른다.
+- 도메인 이름은 명세의 도메인 기준
+  -> 기능 삭제 시 도메인 폴더 하나 삭제로 종결
+- 실제 코드 없는 패키지 생성 금지, 필요 시점에 생성
+- Controller의 Repository 직접 접근 금지, 업무 처리는 Service 담당
+- 다른 도메인 데이터는 해당 도메인 Service 경유
+  - 다른 도메인의 Repository, Entity 직접 사용 금지
+- 테스트 패키지는 본 코드 구조와 동일
 
 ## API
 
-- GET은 조회만 한다. 업무 상태를 바꾸지 않는다.
-- POST는 생성, 수정, 삭제, 로그인 같은 업무 동작에 쓴다.
-- PUT, PATCH, DELETE는 쓰지 않는다. 수정과 삭제는 경로로 구분한다.
-- 경로는 소문자 복수형 kebab-case이고 `/api` 접두어와 URL 버전을 쓰지 않는다.
-- 성공 응답은 Response DTO를 그대로 반환한다. 공통 성공 Wrapper를 쓰지 않는다.
-- 호환성을 깨는 변경은 FE와 먼저 합의하고 명세를 고친다.
+- GET: 조회 전용, 업무 상태 변경 금지
+- POST: 생성, 수정, 삭제, 로그인 등 업무 동작
+- PUT, PATCH, DELETE 미사용, 수정과 삭제는 경로로 구분
+- 경로: 소문자 복수형 kebab-case, `/api` 접두어와 URL 버전 미사용
+- 성공 응답: Response DTO 직접 반환, 공통 성공 Wrapper 미사용
+- 호환성을 깨는 변경은 FE와 사전 합의 후 명세 수정
 
 | 동작 | Method | 경로 예시 | 성공 상태 |
 |---|---|---|---|
@@ -44,11 +56,12 @@ com.samsik/
 | 수정 | POST | `/members/{id}/update` | 200 또는 204 |
 | 삭제 | POST | `/members/{id}/delete` | 204 |
 
-POST는 중복 요청에 안전하지 않다. 중복이 문제 되는 기능은 DB 제약이나 상태 검증으로 막는다.
+- POST는 중복 요청 안전성 미보장
+  -> 중복이 문제 되는 기능은 DB 제약이나 상태 검증으로 방어
 
 ## 예외 처리
 
-오류 응답은 RFC 9457 `application/problem+json` 하나로 통일한다. `GlobalExceptionHandler`가 처리한다.
+오류 응답은 RFC 9457 `application/problem+json` 하나로 통일, 처리 주체는 `GlobalExceptionHandler`
 
 ```json
 {
@@ -61,37 +74,57 @@ POST는 중복 요청에 안전하지 않다. 중복이 문제 되는 기능은 
 }
 ```
 
-- 업무 오류는 `BusinessException(errorCode)`를 던진다. HTTP 상태와 `code`는 `ErrorCode`가 정한다.
-- 도메인의 `ErrorCode`는 그 도메인 패키지에 enum으로 둔다. 이름은 `<도메인>_<사유>`다. 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
-- `fieldErrors`는 입력 검증 실패(400)에만 넣는다. `field`, `code`(제약 이름), `message`로 구성하고 입력한 값은 담지 않는다.
-- 처리하지 못한 예외는 500과 일반 메시지만 응답하고 상세는 로그에 남긴다. 스택 트레이스, SQL, 토큰, 비밀번호를 응답에 담지 않는다.
-- 입력 검증은 Request DTO에 `@field:NotBlank`처럼 `@field:`를 붙이고 Controller에서 `@Valid`로 받는다.
-- Controller 클래스에 `@Validated`를 붙이지 않는다. 붙이면 Spring MVC 내장 검증 대신 AOP 검증이 동작해 `ConstraintViolationException`이 나고 공통 처리기가 500으로 응답한다.
-- 사용자가 보낸 값을 오류 응답에 담지 않는다. 타입 변환 실패도 값 없이 일반 메시지만 응답한다.
+- 업무 오류: `BusinessException(errorCode)` 발생
+  - HTTP 상태와 `code`는 `ErrorCode`가 결정
+- 도메인 `ErrorCode`: 해당 도메인 패키지의 enum, 이름은 `<도메인>_<사유>`
+  - 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
+- `fieldErrors`: 입력 검증 실패(400)에만 포함
+  - 구성: `field`, `code`(제약 이름), `message`
+  - 입력값 미포함
+- 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
+  - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
+- 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
+  - Kotlin 2.4는 `@field:` 생략도 동작, 명시하면 버전과 무관하게 동일
+- 필수 값: 비null 타입 선언, 기본값 미지정
+  - 누락, null: `Required`
+  - 형식 오류: `InvalidFormat`
+  - 선택 값만 nullable
+  - JSON 파싱 단계 오류라 한 번에 하나만 응답
+- 알 수 없는 JSON 필드: 무시(Spring Boot 기본 동작)
+  -> 엄격 거절 필요 시 FE와 합의 후 변경
+- Controller 클래스에 `@Validated` 금지
+  - 원인: Spring MVC 내장 검증 대신 AOP 검증 동작
+  -> `ConstraintViolationException` 발생, 공통 처리기가 500 응답
+- 사용자 입력값의 오류 응답 포함 금지
+  - 타입 변환 실패도 값 없이 일반 메시지만 응답
 
 ## DTO와 Entity
 
-- Request와 Response DTO를 나눈다. `data class`와 `val`로 불변하게 만든다.
-- Controller는 검증한 Request DTO를 Service에 그대로 넘긴다.
-- Service가 유스케이스, 트랜잭션, Entity와 DTO 변환을 맡는다.
-- Entity를 API로 반환하지 않는다. 변환은 DTO의 `companion object`에 `of`나 `from`으로 둔다.
-- Entity는 `data class`로 만들지 않는다. 외부 setter를 열지 않고 생성 함수와 의미 있는 메서드로 상태를 바꾼다.
-- Repository는 API Request와 Response DTO를 import하지 않는다.
-- 단순 CRUD는 Entity와 ID를 쓰고, 복잡한 조회 조건이나 Projection이 필요할 때만 조회용 DTO를 둔다.
+- Request, Response DTO 분리, `data class`와 `val`로 불변 구성
+- Controller: 검증한 Request DTO를 Service에 그대로 전달
+- Service: 유스케이스, 트랜잭션, Entity와 DTO 변환 담당
+- Entity의 API 직접 반환 금지
+  -> 변환은 DTO `companion object`의 `of`, `from`
+- Entity 규칙
+  - `data class` 금지
+  - 외부 setter 금지, 생성 함수와 의미 있는 메서드로 상태 변경
+- Repository의 API Request, Response DTO import 금지
+- 단순 CRUD는 Entity와 ID 사용, 복잡한 조회 조건이나 Projection에만 조회용 DTO
 
 ## 데이터베이스
 
-- 스키마는 `src/main/resources/db/migration`의 Flyway 파일로만 바꾼다. Hibernate는 `validate`만 한다.
-- 이미 병합된 마이그레이션 파일은 고치지 않고 새 파일을 추가한다.
-- 접속 정보는 환경변수로 받는다. 저장소에 비밀값을 두지 않는다.
+- 스키마 변경은 `src/main/resources/db/migration`의 Flyway 파일로만 수행, Hibernate는 `validate`만
+- 병합된 마이그레이션 파일 수정 금지, 새 파일 추가
+- 접속 정보는 환경변수로 주입, 저장소에 비밀값 미포함
 
 ## 테스트
 
-- DB가 필요한 테스트는 H2 대신 Testcontainers의 실제 PostgreSQL을 쓴다. Docker가 필요하다.
-- Controller 계약은 `@WebMvcTest`로 확인한다. 예시는 `global/exception`의 테스트에 있다.
-- 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트를 만들지 않는다.
+- DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
+- Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트
+- 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
 
 ## 작업을 마치기 전에
 
-- 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건)를 먼저 읽고 시작한다.
-- `./gradlew spotlessCheck build`가 통과해야 한다. 포맷이 어긋나면 `./gradlew spotlessApply`로 고친다.
+- 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건) 선독
+- `./gradlew spotlessCheck build` 통과 확인
+  - 포맷 불일치 시 `./gradlew spotlessApply` 실행
