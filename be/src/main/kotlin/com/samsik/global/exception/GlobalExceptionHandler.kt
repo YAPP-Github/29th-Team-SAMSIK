@@ -1,7 +1,6 @@
 package com.samsik.global.exception
 
 import jakarta.validation.ConstraintViolation
-import org.apache.tomcat.util.http.InvalidParameterException
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
 import org.springframework.dao.DataAccessResourceFailureException
@@ -111,19 +110,6 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         ex: MultipartException,
         request: WebRequest,
     ): ResponseEntity<Any> = validationProblem(ex, emptyList(), request)
-
-    @ExceptionHandler(InvalidParameterException::class)
-    fun handleTooManyParameters(
-        ex: InvalidParameterException,
-        request: WebRequest,
-    ): ResponseEntity<Any>? =
-        handleExceptionInternal(
-            ex,
-            ProblemDetail.forStatus(HttpStatus.PAYLOAD_TOO_LARGE),
-            HttpHeaders(),
-            HttpStatus.PAYLOAD_TOO_LARGE,
-            request,
-        )
 
     @ExceptionHandler(AccessDeniedException::class, AuthenticationException::class)
     fun rethrowSecurity(ex: Exception): Nothing = throw ex

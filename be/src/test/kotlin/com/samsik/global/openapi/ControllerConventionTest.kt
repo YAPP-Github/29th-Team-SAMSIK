@@ -7,8 +7,11 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.error.ErrorController
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RequestMethod
+import org.springframework.web.bind.annotation.RequestPart
+import org.springframework.web.multipart.MultipartFile
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
 import kotlin.test.assertTrue
 
@@ -61,6 +64,24 @@ class ControllerConventionTest(
         assertTrue(
             violations.isEmpty(),
             "ResponseEntity의 상태는 명세에 반영되지 않아 FE가 성공 응답을 오류로 처리합니다: $violations",
+        )
+    }
+
+    @Test
+    fun `파일 파트를 받는 핸들러는 consumes로 multipart form-data를 선언한다`() {
+        val violations =
+            handlers
+                .filter { (info, handler) ->
+                    handler.methodParameters.any {
+                        it.hasParameterAnnotation(RequestPart::class.java) ||
+                            MultipartFile::class.java.isAssignableFrom(it.parameterType)
+                    } &&
+                        MediaType.MULTIPART_FORM_DATA !in
+                        info.consumesCondition.consumableMediaTypes
+                }.map { (_, handler) -> "${handler.beanType.simpleName}.${handler.method.name}" }
+        assertTrue(
+            violations.isEmpty(),
+            "consumes가 없으면 springdoc이 요청 본문을 application/json으로 내보내 FE 클라이언트가 깨집니다: $violations",
         )
     }
 }

@@ -117,6 +117,20 @@ class OpenApiSchemaTest(
     }
 
     @Test
+    fun `모든 응답이 X-Request-Id 헤더를 문자열로 선언한다`() {
+        val responses =
+            spec.path("paths").values().flatMap { path ->
+                path.values().flatMap { it.path("responses").values().toList() }
+            }
+        assertTrue(responses.isNotEmpty())
+        responses.forEach { response ->
+            val header = response.path("headers").path("X-Request-Id")
+            assertEquals("string", header.path("schema").path("type").asString(), "$response")
+            assertTrue(header.path("description").asString().isNotBlank())
+        }
+    }
+
+    @Test
     fun `명세에 보안 스킴은 아직 없다`() {
         assertFalse(spec.path("components").has("securitySchemes"))
         assertFalse(spec.has("security"))

@@ -7,6 +7,8 @@ spring:
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
+    read:
+      strict-duplicate-detection: true
     datatype:
       enum:
         fail-on-numbers-for-enums: true

@@ -15,7 +15,7 @@ Kotlin + Spring Boot 싱글 모듈 앱
 
 - 버전은 Spring Boot BOM 관리값 기준, Kotlin은 BOM과 동일 버전
 - 패키지 `com.samsik`, 도메인 코드는 `com.samsik.domain.<도메인>`
-  - 도메인 이름은 명세 기준, FE의 `domains/<도메인>`과 동일
+  - 도메인 이름은 FE와 합의한 영문 소문자 단수 이름 (패키지 `member`, 경로 `/members`), 용어는 [AGENTS.md](AGENTS.md)의 "용어"
 
 ## 준비
 
@@ -50,7 +50,8 @@ curl localhost:8080/actuator/health
 - `.env` 작성 규칙
   - `KEY=value` 한 줄씩, `export`와 따옴표 미사용
   - 실행 위치 기준 파일이라 `be/`에서 실행
-  - IntelliJ는 실행 설정의 작업 디렉터리를 `be/`로 지정
+  - IDE 실행 설정: `SPRING_PROFILES_ACTIVE=local`과 작업 디렉터리 `be/` 필수
+    - 프로파일이 없으면 `DB_URL` 미주입으로 기동 실패, 테스트는 Testcontainers라 DB 환경변수 불필요
 - `local` 외 프로파일(`dev`, `prod`)은 `.env` 미로드, 환경변수로 주입
 - `compose.yaml`의 DB 이름 `samsik`, `DB_URL`의 DB 이름과 동일하게 지정
 - 호스트 포트 충돌 시 `DB_PORT=15432 docker compose up -d`로 변경, `DB_URL` 포트도 동일하게 변경
@@ -123,11 +124,16 @@ curl localhost:8080/actuator/health
     - CORS 거절: 403 평문 `Invalid CORS request`, 브라우저는 본문을 읽을 수 없고 fetch가 `TypeError`
     - 요청 줄이나 헤더 수신 중 시간 초과: Tomcat이 응답 없이 연결을 닫음, fetch가 `TypeError`
     - ALB 등 앞단 인프라의 502, 503, 504: HTML 등 JSON이 아닌 본문
-  - Tomcat이 서블릿 호출 전에 거절한 요청(잘못된 URL 인코딩, 과도한 헤더, 잘못된 Content-Length)
-    - 같은 형식이지만 `X-Request-Id` 부재, `Content-Type`에 `;charset=UTF-8` 추가
+  - 서블릿 컨테이너(Tomcat)가 서블릿 호출 전에 거절한 요청(잘못된 퍼센트 인코딩, 과도한 URI와 헤더 등): Tomcat 자체 HTML 본문, JSON 기대 금지
+    - 대상 목록은 [AGENTS.md](AGENTS.md)의 "보안"
+    - `X-Request-Id` 부재, 본문 파싱 실패 시 상태 코드로만 처리
     - `Content-Type`은 `includes('json')`으로 판별
+  - 오류 본문 형식은 요청 `Accept`와 무관, 잘못된 `Accept` 헤더에도 problem+json 유지
+  - `title`: HTTP 상태 문구(영어), 화면 표시 금지
+  - `detail`: 한국어 안내 문장
 - 분기 기준은 `code`, HTTP 상태는 보조 (업무 처리는 `code`, 인증 처리 같은 공통 처리는 `code`와 상태 모두 사용)
-- 화면 표시 문구: `detail`, `fieldErrors[].message` 그대로 사용
+- 화면 표시 문구: `fieldErrors[].message`와 업무 오류의 `detail`은 그대로 표시
+  - 프레임워크 오류(404, 405 등)의 문구는 FE가 `code`로 결정
   - 메시지는 항상 한국어, 요청의 `Accept-Language`와 무관
   - 사용자 입력값 응답 미포함
 - 오류 화면에는 `X-Request-Id`를 함께 표시, 문의 접수 시 서버 로그 검색 키로 사용
@@ -142,18 +148,21 @@ curl localhost:8080/actuator/health
 | `METHOD_NOT_ALLOWED` | 405 | GET, POST 외 메서드나 경로에 맞지 않는 메서드 | 미포함 |
 | `NOT_ACCEPTABLE` | 406 | 지원하지 않는 응답 형식 요청 | 미포함 |
 | `REQUEST_TIMEOUT` | 408 | 요청 본문 수신 시간 초과 | 미포함 |
-| `DATA_CONFLICT` | 409 | 중복 등 제약 위반 | 미포함 |
+| `DATA_CONFLICT` | 409 | 중복 제약 위반, 동시 수정 충돌(재조회 후 재시도 안내) | 미포함 |
+| `PAYLOAD_TOO_LARGE` | 413 | 업로드 크기 초과 | 미포함 |
 | `UNSUPPORTED_MEDIA_TYPE` | 415 | 지원하지 않는 요청 본문 형식 | 미포함 |
 | `INTERNAL_SERVER_ERROR` | 500 | 서버 오류 | 미포함 |
-| `SERVICE_UNAVAILABLE` | 503 | 일시적 이용 불가 | 미포함 |
+| `SERVICE_UNAVAILABLE` | 503 | 일시적 이용 불가 (DB 연결 실패, 쿼리 시간 초과 포함) | 미포함 |
 | `<도메인>_<사유>` | 업무별 | 업무 오류 (예: `MEMBER_NOT_FOUND`) | 미포함 |
 
-- 위 표 밖의 프레임워크 상태는 HTTP 상태 이름이 `code` (`NOT_IMPLEMENTED` 등), 이름이 없는 상태는 `ERROR`
+- 위 표 밖의 프레임워크 상태는 `HTTP_<상태>` (예: `HTTP_418`), 서버는 `CONFLICT`(409), `TOO_MANY_REQUESTS`(429)도 예약
 - `fieldErrors`: `code`가 `VALIDATION_FAILED`인 응답에만 포함
   - JSON 구문 오류와 본문 누락은 빈 배열이므로 `detail`로 대체 표시
   - `field`: 점 표기(`items.0.name`, 맵 값은 `byKey.<키>`), React Hook Form 경로와 동일
-  - 헤더, 쿠키, 파트 오류: 대응하는 폼 필드 부재
-  - 쿼리 파라미터 오류: 대응하는 폼 필드 부재
+  - 배열 순서는 `field`, `code` 순 정렬, 표시 순서는 FE가 폼 필드 순서로 결정
+  - `field`가 빈 문자열: 폼 전체 오류 (클래스 수준 제약), 폼 상단에 표시
+  - 헤더, 쿠키, 파트 오류: `field`는 어노테이션에 쓴 이름, 대응하는 폼 필드 부재
+  - 쿼리 파라미터 오류: `field`에 파라미터 이름 (예: `size`), 폼 필드와 직접 매핑 불가한 경우 존재
 - `fieldErrors[].code`
   - `Required`: 누락, JSON `null`
   - `InvalidFormat`: 본문의 타입, 형식 오류, 숫자 범위 초과
@@ -176,6 +185,8 @@ curl localhost:8080/actuator/health
 
 - 쿼리: `page`(0부터), `size`(기본 20, 최대 100)
   - 최대 초과와 `size=0`, 음수 `page`는 줄이지 않고 400 `VALIDATION_FAILED` (`fieldErrors[].code`는 `Max`, `Min`)
+  - 생략하면 기본값, 같은 파라미터를 반복하면 첫 값 사용, 파라미터 이름은 대소문자 구분 (`Page=1`은 무시)
+  - `page` 상한 없음, 마지막 페이지 너머는 빈 `items`
 - 응답: `{ "items": [...], "page": 0, "size": 20, "totalElements": 45, "hasNext": true }`
   - 도메인마다 `<도메인>ListResponse` 이름의 별도 타입 (Orval이 도메인별 타입을 생성)
   - 다음 페이지 존재 여부는 `hasNext`, 전체 페이지 수는 `Math.ceil(totalElements / size)`
@@ -185,14 +196,15 @@ curl localhost:8080/actuator/health
 ### 인증과 CORS
 
 - 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health` 외 모두 401 (없는 경로도 404가 아니라 401)
-  - 예외: 명세 노출이 켜진 `local`, `dev`의 `/v3/api-docs*`, `/swagger-ui*`
+  - 예외: 명세 노출이 켜진 환경(현재 `local`, `dev`)의 `/v3/api-docs*`, `/swagger-ui*`
 - 고정 `code`
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
   - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
   - 401은 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
 - 브라우저의 `Content-Type: application/json` 요청은 preflight(OPTIONS)가 먼저 감
   - preflight는 인증 없이 응답, 결과는 1시간까지 브라우저가 캐시 (브라우저별 상한 적용)
-  - 허용 헤더는 `Content-Type`, `Authorization`만, 다른 커스텀 헤더는 preflight 거절
+  - 허용 헤더는 `Content-Type`, `Authorization`만
+    - 서버는 preflight에 허용 목록의 헤더만 응답, 그 밖의 헤더가 든 요청은 브라우저가 차단 (서버가 오류 본문을 돌려주지 않음)
   - 허용 메서드는 GET, POST만
 - 허용된 origin의 401, 403 응답에도 CORS 헤더가 붙어 본문 읽기 가능
 - 응답 헤더 `X-Request-Id`는 `Access-Control-Expose-Headers`로 노출되어 JS에서 읽기 가능
@@ -207,15 +219,16 @@ curl localhost:8080/actuator/health
 ### 요청 값
 
 - 명세 타입 그대로만 수용
-  - 정수 필드에 `2.5`, `"2"` 불가, enum은 이름 문자열만 (`@JsonValue`가 있으면 그 값)
-  - 날짜, 시각, 숫자, enum에 빈 문자열은 400
+  - 정수 필드에 `2.5`, `"2"` 불가, 문자열 필드에 `2`, `true` 불가, enum은 이름 문자열만 (`@JsonValue`가 있으면 그 값)
+  - 날짜, 시각, 숫자, 불리언, UUID, enum에 빈 문자열은 400
     -> RHF의 `""`는 `undefined`나 `null`로 바꿔서 전송
+  - 같은 키를 두 번 보낸 JSON은 400
 - 알 수 없는 필드는 무시, 경로 끝에 `/`를 붙이면 404
 
 ### Orval 설정
 
 - 생성 클라이언트는 기본적으로 4xx에서 throw하지 않고 `{ status, data }` 유니온 반환
-  -> `isError`, `onError` 미동작, 아래 중 하나를 선택
+  -> `isError`, `onError` 미동작, 아래 중 택일
   - 커스텀 mutator가 4xx와 5xx를 `ApiError`로 throw, `override.fetch.includeHttpResponseReturnType: false` (아래 템플릿)
   - 유니온 유지, `res.status`로 좁히기
 - 네트워크와 CORS 실패: `fetch`가 `TypeError`, 아래 mutator가 `ApiError(0, ...)`로 변환
@@ -228,7 +241,8 @@ curl localhost:8080/actuator/health
 
 `fe/orval.config.ts`와 `fe/src/api/fetcher.ts`에 복사해서 사용
 
-- Orval 8.53, TypeScript 5.9 `--strict`에서 `be/spec/openapi.yaml`(fixture 포함본) 생성물과 함께 컴파일 확인
+- 아래 `useCreateFixture`, `FixtureRequest` 등은 설명용 이름
+  - 실제 `operationId`는 컨트롤러 메서드 이름 (`createMember`는 `useCreateMember`)
 - `includeHttpResponseReturnType: false`가 없으면 성공 타입이 `{ data, status }` 유니온으로 바뀜
 - `ErrorType` 내보내기: 생성된 훅의 `error` 타입이 `ErrorResponse` 대신 `ApiError`
 

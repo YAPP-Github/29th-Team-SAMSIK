@@ -122,7 +122,6 @@ class ContainerErrorTest(
                 request("GET", "/$big") to 400,
                 request("GET", "/examples", "X-Big: $big") to 400,
                 request("POST", "/examples", "Content-Length: abc") to 400,
-                request("GET", "/examples?" + "a=b&".repeat(15_000)) to 400,
                 "GET /examples HTTP/9.9\r\nHost: x\r\nConnection: close\r\n\r\n" to 505,
                 request("POST", "/examples", "Transfer-Encoding: foo") to 501,
             )
@@ -134,18 +133,12 @@ class ContainerErrorTest(
     }
 
     @Test
-    fun `깨진 멀티파트는 400 VALIDATION_FAILED이고 폼 파라미터 수 초과는 413이다`() {
+    fun `깨진 멀티파트는 400 VALIDATION_FAILED이다`() {
         val multipart =
             "POST /examples/upload HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" +
                 "Content-Type: multipart/form-data\r\nContent-Length: 2\r\n\r\nab"
         val (_, body) = problem(multipart, 400, "VALIDATION_FAILED", "입력값을 확인해 주세요.")
         assertEquals(0, body.path("fieldErrors").size())
-        val form = { count: Int ->
-            "POST /examples/form HTTP/1.1\r\nHost: x\r\nConnection: close\r\n" +
-                "Content-Type: application/x-www-form-urlencoded\r\n" +
-                "Content-Length: ${count * 4}\r\n\r\n" + "a=b&".repeat(count)
-        }
-        problem(form(15_000), 413, "PAYLOAD_TOO_LARGE")
     }
 
     @Test

@@ -24,6 +24,7 @@ import org.springframework.dao.QueryTimeoutException
 import org.springframework.dao.TransientDataAccessResourceException
 import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
+import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.ErrorResponseException
@@ -224,7 +225,7 @@ class ExampleController {
         @field:Min(1)
         @field:Max(100)
         val size: Int = 20,
-        @field:Pattern(regexp = "(createdAt|name),(asc|desc)")
+        @field:Pattern(regexp = "(createdAt|name),(asc|desc)", message = "정렬 형식이 올바르지 않습니다.")
         val sort: String? = null,
     )
 
@@ -251,11 +252,6 @@ class ExampleController {
         )
     }
 
-    @PostMapping("/examples/form")
-    fun form(
-        @RequestParam name: String,
-    ) = ExampleResponse(name)
-
     @GetMapping("/examples/header")
     fun header(
         @RequestHeader("X-Tenant") tenant: String,
@@ -266,7 +262,7 @@ class ExampleController {
         @CookieValue("sid") sid: String,
     ) = ExampleResponse(sid)
 
-    @PostMapping("/examples/upload")
+    @PostMapping("/examples/upload", consumes = [MediaType.MULTIPART_FORM_DATA_VALUE])
     fun upload(
         @RequestPart("file") file: MultipartFile,
     ) = ExampleResponse(file.originalFilename ?: "")
@@ -276,7 +272,7 @@ class ExampleController {
         @field:Min(1) val age: Int,
         @field:Size(min = 2, max = 5) val nick: String,
         @field:Email val email: String,
-        @field:Pattern(regexp = "[a-z]+") val code: String,
+        @field:Pattern(regexp = "[a-z]+", message = "소문자만 입력해 주세요.") val code: String,
         @field:Positive val amount: Int,
         @field:NotBlank(message = "직접 쓴 문구") val custom: String,
     )

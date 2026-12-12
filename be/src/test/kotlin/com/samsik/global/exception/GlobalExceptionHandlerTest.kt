@@ -3,6 +3,7 @@ package com.samsik.global.exception
 import com.samsik.fixture.ExampleController
 import com.samsik.fixture.ExampleErrorCode
 import com.samsik.fixture.FixtureSecurityConfig
+import com.samsik.global.web.JacksonConfig
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
@@ -17,7 +18,7 @@ import java.util.Locale
 import kotlin.test.assertEquals
 
 @WebMvcTest(ExampleController::class)
-@Import(FixtureSecurityConfig::class)
+@Import(FixtureSecurityConfig::class, JacksonConfig::class)
 class GlobalExceptionHandlerTest(
     @Autowired private val mockMvc: MockMvc,
     @Autowired private val jsonMapper: JsonMapper,
@@ -436,7 +437,7 @@ class GlobalExceptionHandlerTest(
             "age" to "1 이상이어야 합니다",
             "nick" to "크기가 2에서 5 사이여야 합니다",
             "email" to "올바른 형식의 이메일 주소여야 합니다",
-            "code" to "\"[a-z]+\"와 일치해야 합니다",
+            "code" to "소문자만 입력해 주세요.",
             "amount" to "0보다 커야 합니다",
             "custom" to "직접 쓴 문구",
         )
@@ -523,19 +524,6 @@ class GlobalExceptionHandlerTest(
             jsonPath("$.fieldErrors[0].code") { value("ValidRange") }
             jsonPath("$.fieldErrors[0].message") { value("범위가 올바르지 않습니다.") }
         }
-    }
-
-    @Test
-    fun `멀티파트가 아닌 요청은 400 VALIDATION_FAILED이고 fieldErrors는 비어 있다`() {
-        mockMvc
-            .post("/examples/upload") {
-                contentType = MediaType.APPLICATION_JSON
-                content = "{}"
-            }.andExpect {
-                status { isBadRequest() }
-                jsonPath("$.code") { value("VALIDATION_FAILED") }
-                jsonPath("$.fieldErrors") { isEmpty() }
-            }
     }
 
     @Test
@@ -633,5 +621,14 @@ class GlobalExceptionHandlerTest(
                 .values()
                 .map { it.path("field").asString() }
         assertEquals(listOf("age", "amount", "code", "custom", "email", "name", "nick"), fields)
+    }
+
+    @Test
+    fun `문자열 필드에 숫자를 보내면 형식 오류로 처리한다`() {
+        postJson("/examples/strict", """{"name":1,"age":1}""").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.fieldErrors[0].field") { value("name") }
+            jsonPath("$.fieldErrors[0].code") { value("InvalidFormat") }
+        }
     }
 }
