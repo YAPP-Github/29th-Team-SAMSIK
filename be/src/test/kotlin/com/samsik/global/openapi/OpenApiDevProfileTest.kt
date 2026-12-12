@@ -8,6 +8,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.head
 import org.springframework.test.web.servlet.post
 
 @SpringBootTest(properties = ["spring.profiles.active=dev"])
@@ -41,5 +42,13 @@ class OpenApiDevProfileTest(
             "/secured/member",
         ).forEach { path -> mockMvc.get(path).andExpect { status { isUnauthorized() } } }
         mockMvc.post("/v3/api-docs").andExpect { status { isUnauthorized() } }
+    }
+
+    @Test
+    fun `개발 프로파일에서 문서 경로의 HEAD도 열려 있다`() {
+        listOf("/v3/api-docs", "/swagger-ui/index.html").forEach { path ->
+            mockMvc.head(path).andExpect { status { isOk() } }
+        }
+        mockMvc.head("/swagger-ui.html").andExpect { status { isFound() } }
     }
 }

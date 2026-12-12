@@ -44,6 +44,14 @@ class CorsPropertiesTest {
             "https://app.example.com,",
             "https://app.example.com,*",
             "null",
+            "https://app.example.com:443",
+            "http://localhost:80",
+            "https://app.example.com:",
+            "https://app.example.com:0",
+            "https://app.example.com:99999",
+            "https://app.example.com.",
+            "http://app.example.com",
+            "http://192.168.0.10:3000",
         ).forEach { value ->
             val failure = assertNotNull(startupFailureOf(value), value)
             val cause = generateSequence(failure) { it.cause }.last()
@@ -55,7 +63,7 @@ class CorsPropertiesTest {
     fun `정확한 origin 목록은 그대로 바인딩된다`() {
         runner
             .withPropertyValues(
-                "app.cors.allowed-origins=http://localhost:3000,https://app.example.com,https://a.example.com:8443",
+                "app.cors.allowed-origins=http://localhost:3000,https://app.example.com,https://a.example.com:8443,http://127.0.0.1:3000,http://[::1]:3000",
             ).run {
                 assertNull(it.startupFailure)
                 assertEquals(
@@ -63,6 +71,8 @@ class CorsPropertiesTest {
                         "http://localhost:3000",
                         "https://app.example.com",
                         "https://a.example.com:8443",
+                        "http://127.0.0.1:3000",
+                        "http://[::1]:3000",
                     ),
                     it.getBean(CorsProperties::class.java).allowedOrigins,
                 )

@@ -5,18 +5,24 @@ import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import org.springframework.core.env.Environment
+import org.springframework.core.env.Profiles
 import org.springframework.http.HttpMethod
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.savedrequest.NullRequestCache
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
+import org.springframework.security.web.util.matcher.AndRequestMatcher
 import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatcher
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
 
 @Configuration
+@EnableMethodSecurity
 @EnableConfigurationProperties(CorsProperties::class)
 class SecurityConfig {
     @Bean
@@ -24,9 +30,18 @@ class SecurityConfig {
         http: HttpSecurity,
         problemHandler: SecurityProblemHandler,
         corsConfigurationSource: CorsConfigurationSource,
+        environment: Environment,
         @Value("\${springdoc.api-docs.enabled:false}") apiDocsEnabled: Boolean,
         @Value("\${springdoc.swagger-ui.enabled:false}") swaggerUiEnabled: Boolean,
+        @Value("\${management.endpoints.web.base-path:/actuator}") actuatorBasePath: String,
     ): SecurityFilterChain {
+        requireDocsClosedInProd(environment, apiDocsEnabled, swaggerUiEnabled)
+        val errorDispatch =
+            AndRequestMatcher(
+                DispatcherTypeRequestMatcher(DispatcherType.ERROR),
+                PathPatternRequestMatcher.withDefaults().matcher("/error"),
+            )
+        val readMethods = listOf(HttpMethod.GET, HttpMethod.HEAD)
         http {
             cors { configurationSource = corsConfigurationSource }
             csrf { disable() }
@@ -38,15 +53,18 @@ class SecurityConfig {
                 accessDeniedHandler = problemHandler
             }
             authorizeHttpRequests {
-                authorize(DispatcherTypeRequestMatcher(DispatcherType.ERROR), permitAll)
-                authorize("/actuator/health", permitAll)
+                authorize(errorDispatch, permitAll)
+                authorize("$actuatorBasePath/health", permitAll)
+                authorize("$actuatorBasePath/**", denyAll)
                 if (apiDocsEnabled) {
-                    authorize(HttpMethod.GET, "/v3/api-docs", permitAll)
-                    authorize(HttpMethod.GET, "/v3/api-docs.yaml", permitAll)
-                    authorize(HttpMethod.GET, "/v3/api-docs/**", permitAll)
-                    if (swaggerUiEnabled) {
-                        authorize(HttpMethod.GET, "/swagger-ui.html", permitAll)
-                        authorize(HttpMethod.GET, "/swagger-ui/**", permitAll)
+                    readMethods.forEach { method ->
+                        authorize(method, "/v3/api-docs", permitAll)
+                        authorize(method, "/v3/api-docs.yaml", permitAll)
+                        authorize(method, "/v3/api-docs/**", permitAll)
+                        if (swaggerUiEnabled) {
+                            authorize(method, "/swagger-ui.html", permitAll)
+                            authorize(method, "/swagger-ui/**", permitAll)
+                        }
                     }
                 }
                 authorize(anyRequest, authenticated)
@@ -65,12 +83,24 @@ class SecurityConfig {
                         allowedOrigins = properties.allowedOrigins
                         allowedMethods = listOf("GET", "POST", "OPTIONS")
                         allowedHeaders = listOf("Content-Type", "Authorization")
-                        allowCredentials = true
+                        allowCredentials = false
                         setMaxAge(CORS_MAX_AGE_SECONDS)
                     },
                 )
             }
         }
+}
+
+internal fun requireDocsClosedInProd(
+    environment: Environment,
+    apiDocsEnabled: Boolean,
+    swaggerUiEnabled: Boolean,
+) {
+    check(
+        !environment.acceptsProfiles(Profiles.of("prod")) || !(apiDocsEnabled || swaggerUiEnabled),
+    ) {
+        "prod 프로파일에서는 springdoc.api-docs.enabled와 springdoc.swagger-ui.enabled를 켤 수 없습니다."
+    }
 }
 
 private const val CORS_MAX_AGE_SECONDS = 3600L

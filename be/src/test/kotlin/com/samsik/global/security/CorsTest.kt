@@ -9,6 +9,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.http.HttpHeaders
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.options
@@ -51,7 +52,7 @@ class CorsTest(
         val response = preflight(APP)
         assertEquals(200, response.status)
         assertEquals(APP, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
-        assertEquals("true", response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+        assertNull(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
         assertEquals(
             "GET,POST,OPTIONS",
             response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS),
@@ -112,7 +113,7 @@ class CorsTest(
                 .response
         assertEquals(401, response.status)
         assertEquals(APP, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
-        assertEquals("true", response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+        assertNull(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
     }
 
     @Test
@@ -124,10 +125,33 @@ class CorsTest(
         assertEquals(listOf("GET", "POST", "OPTIONS"), config.allowedMethods)
         assertEquals(listOf("Content-Type", "Authorization"), config.allowedHeaders)
         assertNull(config.exposedHeaders)
-        assertEquals(true, config.allowCredentials)
+        assertEquals(false, config.allowCredentials)
         val all =
             config.allowedOrigins.orEmpty() + config.allowedMethods.orEmpty() +
                 config.allowedHeaders.orEmpty()
         assertTrue(all.none { '*' in it })
+    }
+
+    @Test
+    fun `권한 부족 403과 없는 경로 404에도 CORS 헤더가 붙는다`() {
+        val forbidden =
+            mockMvc
+                .get("/secured/admin") {
+                    header(HttpHeaders.ORIGIN, APP)
+                    with(user("member").roles("USER"))
+                }.andReturn()
+                .response
+        assertEquals(403, forbidden.status)
+        assertEquals(APP, forbidden.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+
+        val notFound =
+            mockMvc
+                .get("/no-such-path") {
+                    header(HttpHeaders.ORIGIN, APP)
+                    with(user("member").roles("USER"))
+                }.andReturn()
+                .response
+        assertEquals(404, notFound.status)
+        assertEquals(APP, notFound.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
     }
 }

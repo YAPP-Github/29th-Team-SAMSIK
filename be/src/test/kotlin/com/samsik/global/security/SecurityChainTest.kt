@@ -224,4 +224,13 @@ class SecurityChainTest(
             },
         )
     }
+
+    @Test
+    fun `인증된 사용자도 health 이외의 actuator 경로는 403이다`() {
+        listOf("/actuator/env", "/actuator/health/liveness", "/actuator/beans").forEach { path ->
+            mockMvc
+                .get(path) { with(user("member").roles("ADMIN")) }
+                .andExpect { status { isForbidden() } }
+        }
+    }
 }
