@@ -9,6 +9,8 @@ import org.springframework.http.HttpStatusCode
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.security.access.AccessDeniedException
+import org.springframework.security.core.AuthenticationException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingServletRequestParameterException
@@ -60,6 +62,9 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             handleUnexpected(ex, request)
         }
     }
+
+    @ExceptionHandler(AccessDeniedException::class, AuthenticationException::class)
+    fun rethrowSecurity(ex: Exception): Nothing = throw ex
 
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(
@@ -190,11 +195,8 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         errorCode: ErrorCode,
         detail: String = errorCode.message,
         request: WebRequest,
-    ): ResponseEntity<Any> {
-        val body = ProblemDetail.forStatusAndDetail(errorCode.status, detail)
-        body.setProperty("code", errorCode.code)
-        return respond(ex, body, errorCode.status, request)
-    }
+    ): ResponseEntity<Any> =
+        respond(ex, errorCode.toProblemDetail(detail), errorCode.status, request)
 
     private fun validationProblem(
         ex: Exception,
@@ -202,8 +204,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any> {
         val errorCode = CommonErrorCode.VALIDATION_FAILED
-        val body = ProblemDetail.forStatusAndDetail(errorCode.status, errorCode.message)
-        body.setProperty("code", errorCode.code)
+        val body = errorCode.toProblemDetail()
         body.setProperty("fieldErrors", fieldErrors)
         return respond(ex, body, errorCode.status, request)
     }

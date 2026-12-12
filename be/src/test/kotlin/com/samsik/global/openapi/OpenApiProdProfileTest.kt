@@ -27,7 +27,12 @@ class OpenApiProdProfileTest(
 
     @Test
     fun `운영 프로파일에서는 명세와 Swagger UI 자산과 위험한 actuator가 닫혀 있다`() {
-        closedPaths.forEach { mockMvc.get(it).andExpect { status { isNotFound() } } }
+        closedPaths.forEach { path ->
+            mockMvc.get(path).andExpect {
+                status { isUnauthorized() }
+                jsonPath("$.code") { value("AUTHENTICATION_REQUIRED") }
+            }
+        }
     }
 
     @Test
