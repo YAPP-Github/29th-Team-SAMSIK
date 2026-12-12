@@ -271,6 +271,14 @@ com.samsik/
   - 보호 경로와 권한 테스트: `fixture/SecuredFixtureController`(`/secured/**`)와 `@WithMockUser`
   - 운영 체인에 테스트용 경로나 역할 규칙 추가 금지
   - Spring Boot 4는 테스트 보안 자동 구성에 `spring-boot-starter-security-test` 필요
+- 테스트 비용: 컨텍스트 하나당 기동 시간과 DB 커넥션 풀이 추가되므로 가장 작은 수준에서 검증
+  - 순수 함수, 검증 로직, 프로파일과 속성 해석: 단위 테스트 또는 `ApplicationContextRunner`
+  - 전체 컨텍스트가 필요한 검증(필터 체인, 오류 처리 파이프라인, 실서버): `@IntegrationTest` 하나를 공유
+    - 컨텍스트 캐시 키는 속성, 프로파일, 웹 환경, `@Import` 조합이므로 클래스별로 속성을 바꾸지 않기
+    - 속성 하나만 다른 클래스 추가 금지, 기존 클래스에 테스트로 추가하거나 단위 테스트로 대체
+  - Postgres 컨테이너는 `TestcontainersConfiguration`이 JVM당 하나를 공유
+    - 모든 컨텍스트가 같은 DB를 쓰므로 테스트가 남긴 데이터에 의존 금지
+    - 컨테이너 재사용(`withReuse`) 미사용
 
 ## 작업을 마치기 전에
 
