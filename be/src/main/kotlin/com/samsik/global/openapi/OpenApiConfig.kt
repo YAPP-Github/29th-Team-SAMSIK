@@ -47,6 +47,12 @@ class OpenApiConfig {
             if (hasInput && !responses.containsKey("400")) {
                 responses.addApiResponse("400", CommonSchemas.errorResponseOf("입력값 오류"))
             }
+            if (!responses.containsKey("401")) {
+                responses.addApiResponse("401", CommonSchemas.errorResponseOf("인증 필요"))
+            }
+            if (!responses.containsKey("403")) {
+                responses.addApiResponse("403", CommonSchemas.errorResponseOf("권한 없음"))
+            }
             if (!responses.containsKey("500")) {
                 responses.addApiResponse("500", CommonSchemas.errorResponseOf("서버 오류"))
             }

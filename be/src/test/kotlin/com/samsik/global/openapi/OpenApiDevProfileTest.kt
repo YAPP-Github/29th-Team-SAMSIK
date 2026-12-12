@@ -8,6 +8,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
 
 @SpringBootTest(properties = ["spring.profiles.active=dev"])
 @AutoConfigureMockMvc
@@ -16,8 +17,29 @@ class OpenApiDevProfileTest(
     @Autowired private val mockMvc: MockMvc,
 ) {
     @Test
-    fun `개발 프로파일에서는 명세와 Swagger UI가 열려 있다`() {
-        mockMvc.get("/v3/api-docs").andExpect { status { isOk() } }
-        mockMvc.get("/swagger-ui/index.html").andExpect { status { isOk() } }
+    fun `개발 프로파일에서는 명세와 Swagger UI가 인증 없이 열려 있다`() {
+        listOf(
+            "/v3/api-docs",
+            "/v3/api-docs.yaml",
+            "/v3/api-docs/swagger-config",
+            "/swagger-ui/index.html",
+            "/swagger-ui/swagger-initializer.js",
+            "/swagger-ui/swagger-ui-bundle.js",
+            "/swagger-ui/swagger-ui.css",
+        ).forEach { mockMvc.get(it).andExpect { status { isOk() } } }
+        mockMvc.get("/swagger-ui.html").andExpect {
+            status { isFound() }
+            header { string("Location", "/swagger-ui/index.html") }
+        }
+    }
+
+    @Test
+    fun `개발 프로파일에서도 문서 경로 밖과 쓰기 요청은 닫혀 있다`() {
+        listOf(
+            "/actuator/env",
+            "/webjars/swagger-ui/index.html",
+            "/secured/member",
+        ).forEach { path -> mockMvc.get(path).andExpect { status { isUnauthorized() } } }
+        mockMvc.post("/v3/api-docs").andExpect { status { isUnauthorized() } }
     }
 }

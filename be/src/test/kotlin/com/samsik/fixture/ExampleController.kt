@@ -2,11 +2,13 @@ package com.samsik.fixture
 
 import com.samsik.global.exception.BusinessException
 import com.samsik.global.exception.ErrorCode
+import jakarta.servlet.http.HttpServletResponse
 import jakarta.validation.Valid
 import jakarta.validation.constraints.Min
 import jakarta.validation.constraints.NotBlank
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
+import org.springframework.security.access.prepost.PreAuthorize
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -105,4 +107,13 @@ class ExampleController {
     @GetMapping("/examples/boom")
     fun boom(): ExampleResponse =
         throw IllegalStateException("select * from member where password = 'secret'")
+
+    @GetMapping("/examples/admin")
+    @PreAuthorize("hasRole('ADMIN')")
+    fun admin() = ExampleResponse("admin")
+
+    @GetMapping("/examples/send-error")
+    fun sendError(response: HttpServletResponse) {
+        response.sendError(503)
+    }
 }

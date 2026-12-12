@@ -93,6 +93,36 @@ class OpenApiSchemaTest(
     }
 
     @Test
+    fun `모든 API에 401과 403 공통 오류 응답이 붙는다`() {
+        val errorRef = "#/components/schemas/ErrorResponse"
+        val operations =
+            spec.path("paths").values().flatMap { path -> path.values().toList() }
+        assertTrue(operations.isNotEmpty())
+        operations.forEach { operation ->
+            listOf("401", "403").forEach { status ->
+                val schema =
+                    operation
+                        .path(
+                            "responses",
+                        ).path(status)
+                        .path("content")
+                        .path("application/problem+json")
+                assertEquals(
+                    errorRef,
+                    schema.path("schema").path("\$ref").asString(),
+                    "${operation.path("operationId")} $status",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `명세에 보안 스킴은 아직 없다`() {
+        assertFalse(spec.path("components").has("securitySchemes"))
+        assertFalse(spec.has("security"))
+    }
+
+    @Test
     fun `enum은 요청과 응답이 하나의 재사용 스키마를 공유한다`() {
         assertEquals(setOf("ACTIVE", "INACTIVE"), strings(schema("FixtureStatus").path("enum")))
         val ref = "#/components/schemas/FixtureStatus"

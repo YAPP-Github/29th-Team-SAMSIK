@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
+import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user
 import org.springframework.test.web.servlet.MockHttpServletRequestDsl
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
@@ -73,6 +74,8 @@ class ErrorContractTest(
     @Test
     fun `실제 오류 응답은 ErrorResponse 스키마와 일치한다`() {
         val json = MediaType.APPLICATION_JSON
+        verify("/secured/member", "GET")
+        verify("/secured/admin", "GET") { with(user("member")) }
         verify("/examples/boom", "GET")
         verify("/examples/missing", "GET")
         verify("/examples/conflict", "POST")
