@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.ProblemDetail
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.validation.FieldError
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.annotation.ExceptionHandler
@@ -15,6 +16,9 @@ import org.springframework.web.context.request.ServletWebRequest
 import org.springframework.web.context.request.WebRequest
 import org.springframework.web.method.annotation.HandlerMethodValidationException
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler
+import tools.jackson.databind.DatabindException
+import tools.jackson.databind.exc.InvalidNullException
+import tools.jackson.module.kotlin.KotlinInvalidNullException
 import java.net.URI
 
 @RestControllerAdvice
@@ -78,6 +82,26 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         return validationProblem(ex, fieldErrors, request)
     }
 
+    override fun handleHttpMessageNotReadable(
+        ex: HttpMessageNotReadableException,
+        headers: HttpHeaders,
+        status: HttpStatusCode,
+        request: WebRequest,
+    ): ResponseEntity<Any>? {
+        val cause = ex.cause
+        if (cause is DatabindException && cause.path.isNotEmpty()) {
+            val required = isRequiredViolation(cause)
+            val detail =
+                FieldErrorDetail(
+                    field = fieldPath(cause),
+                    code = if (required) "Required" else "InvalidFormat",
+                    message = if (required) "필수 값입니다." else "형식이 올바르지 않습니다.",
+                )
+            return validationProblem(ex, listOf(detail), request)
+        }
+        return super.handleHttpMessageNotReadable(ex, headers, status, request)
+    }
+
     override fun handleTypeMismatch(
         ex: TypeMismatchException,
         headers: HttpHeaders,
@@ -106,6 +130,24 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         }
         return response
     }
+
+    private fun isRequiredViolation(ex: DatabindException): Boolean =
+        ex is KotlinInvalidNullException ||
+            ex is InvalidNullException ||
+            ex.originalMessage.startsWith("Missing required creator property")
+
+    private fun fieldPath(ex: DatabindException): String =
+        buildString {
+            ex.path.forEach { ref ->
+                val name = ref.propertyName
+                if (name != null) {
+                    if (isNotEmpty()) append('.')
+                    append(name)
+                } else {
+                    append('[').append(ref.index).append(']')
+                }
+            }
+        }
 
     private fun problem(
         ex: Exception,

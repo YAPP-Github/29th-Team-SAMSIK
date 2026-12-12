@@ -25,7 +25,7 @@ enum class ExampleErrorCode(
 class ExampleController {
     data class CreateRequest(
         @field:NotBlank(message = "이름을 입력해 주세요.")
-        val name: String = "",
+        val name: String,
     )
 
     data class ExampleResponse(
@@ -44,6 +44,16 @@ class ExampleController {
     fun page(
         @RequestParam @Min(value = 1, message = "1 이상이어야 합니다.") page: Int,
     ) = ExampleResponse("page $page")
+
+    data class StrictRequest(
+        val name: String,
+        val age: Int,
+    )
+
+    @PostMapping("/examples/strict")
+    fun strict(
+        @Valid @RequestBody request: StrictRequest,
+    ) = ExampleResponse(request.name)
 
     @GetMapping("/examples/missing")
     fun missing(): ExampleResponse = throw BusinessException(ExampleErrorCode.EXAMPLE_NOT_FOUND)

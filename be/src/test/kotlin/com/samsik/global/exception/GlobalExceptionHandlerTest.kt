@@ -129,4 +129,48 @@ class GlobalExceptionHandlerTest(
                 jsonPath("$.code") { value("EXAMPLE_NOT_FOUND") }
             }
     }
+
+    @Test
+    fun `필수 필드 누락은 필드 이름과 함께 400을 반환한다`() {
+        mockMvc
+            .post("/examples/strict") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name":"a"}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.code") { value("VALIDATION_FAILED") }
+                jsonPath("$.fieldErrors[0].field") { value("age") }
+                jsonPath("$.fieldErrors[0].code") { value("Required") }
+            }
+    }
+
+    @Test
+    fun `null을 보낸 필수 필드도 누락과 같이 처리한다`() {
+        mockMvc
+            .post("/examples/strict") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name":null,"age":1}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.fieldErrors[0].field") { value("name") }
+                jsonPath("$.fieldErrors[0].code") { value("Required") }
+            }
+    }
+
+    @Test
+    fun `타입이 틀린 필드는 입력한 값을 담지 않고 필드 이름만 반환한다`() {
+        val body =
+            mockMvc
+                .post("/examples/strict") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"name":"a","age":"secret-x"}"""
+                }.andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.fieldErrors[0].field") { value("age") }
+                    jsonPath("$.fieldErrors[0].code") { value("InvalidFormat") }
+                }.andReturn()
+                .response
+                .contentAsString
+        check(!body.contains("secret-x")) { body }
+    }
 }
