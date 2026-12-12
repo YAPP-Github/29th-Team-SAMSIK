@@ -1,0 +1,132 @@
+package com.samsik.global.exception
+
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.post
+
+@WebMvcTest(ExampleController::class)
+class GlobalExceptionHandlerTest(
+    @Autowired private val mockMvc: MockMvc,
+) {
+    @Test
+    fun `정상 응답은 DTO를 그대로 반환한다`() {
+        mockMvc.get("/examples").andExpect {
+            status { isOk() }
+            jsonPath("$.name") { value("example") }
+            jsonPath("$.code") { doesNotExist() }
+        }
+    }
+
+    @Test
+    fun `본문 검증 실패는 400과 fieldErrors를 반환한다`() {
+        mockMvc
+            .post("/examples") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"name": " "}"""
+            }.andExpect {
+                status { isBadRequest() }
+                content { contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON) }
+                jsonPath("$.status") { value(400) }
+                jsonPath("$.code") { value("VALIDATION_FAILED") }
+                jsonPath("$.instance") { value("/examples") }
+                jsonPath("$.fieldErrors.length()") { value(1) }
+                jsonPath("$.fieldErrors[0].field") { value("name") }
+                jsonPath("$.fieldErrors[0].code") { value("NotBlank") }
+                jsonPath("$.fieldErrors[0].message") { value("이름을 입력해 주세요.") }
+                jsonPath("$.fieldErrors[0].rejectedValue") { doesNotExist() }
+            }
+    }
+
+    @Test
+    fun `파라미터 검증 실패는 400과 fieldErrors를 반환한다`() {
+        mockMvc.get("/examples/page") { param("page", "0") }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("VALIDATION_FAILED") }
+            jsonPath("$.fieldErrors[0].field") { value("page") }
+            jsonPath("$.fieldErrors[0].code") { value("Min") }
+        }
+    }
+
+    @Test
+    fun `JSON 형식 오류는 400을 반환하고 fieldErrors는 없다`() {
+        mockMvc
+            .post("/examples") {
+                contentType = MediaType.APPLICATION_JSON
+                content = "{"
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.status") { value(400) }
+                jsonPath("$.code") { value("BAD_REQUEST") }
+                jsonPath("$.fieldErrors") { doesNotExist() }
+            }
+    }
+
+    @Test
+    fun `없는 경로는 404를 반환한다`() {
+        mockMvc.get("/unknown").andExpect {
+            status { isNotFound() }
+            jsonPath("$.status") { value(404) }
+            jsonPath("$.code") { value("NOT_FOUND") }
+        }
+    }
+
+    @Test
+    fun `업무 예외는 ErrorCode의 상태와 코드를 반환한다`() {
+        mockMvc.get("/examples/missing").andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("EXAMPLE_NOT_FOUND") }
+            jsonPath("$.detail") { value("예시를 찾을 수 없습니다.") }
+        }
+        mockMvc.post("/examples/conflict").andExpect {
+            status { isConflict() }
+            jsonPath("$.status") { value(409) }
+            jsonPath("$.code") { value("EXAMPLE_ALREADY_EXISTS") }
+        }
+    }
+
+    @Test
+    fun `예상하지 못한 오류는 500과 일반화된 메시지만 반환한다`() {
+        val body =
+            mockMvc
+                .get("/examples/boom")
+                .andExpect {
+                    status { isInternalServerError() }
+                    jsonPath("$.code") { value("INTERNAL_SERVER_ERROR") }
+                    jsonPath("$.detail") { value("서버 오류가 발생했습니다.") }
+                }.andReturn()
+                .response
+                .contentAsString
+        check(
+            !body.contains("select") && !body.contains("secret") &&
+                !body.contains("IllegalStateException"),
+        )
+    }
+
+    @Test
+    fun `타입이 맞지 않는 파라미터는 400이고 입력한 값을 응답에 담지 않는다`() {
+        val body =
+            mockMvc
+                .get("/examples/page") { param("page", "abc-secret") }
+                .andExpect {
+                    status { isBadRequest() }
+                    jsonPath("$.code") { value("BAD_REQUEST") }
+                }.andReturn()
+                .response
+                .contentAsString
+        check(!body.contains("abc-secret")) { body }
+    }
+
+    @Test
+    fun `Accept가 application json이어도 오류 본문을 반환한다`() {
+        mockMvc
+            .get("/examples/missing") { accept = MediaType.APPLICATION_JSON }
+            .andExpect {
+                status { isNotFound() }
+                jsonPath("$.code") { value("EXAMPLE_NOT_FOUND") }
+            }
+    }
+}

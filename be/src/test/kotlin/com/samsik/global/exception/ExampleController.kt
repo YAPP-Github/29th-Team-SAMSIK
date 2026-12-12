@@ -1,0 +1,58 @@
+package com.samsik.global.exception
+
+import jakarta.validation.Valid
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+import org.springframework.http.HttpStatus
+import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
+import org.springframework.web.bind.annotation.RequestParam
+import org.springframework.web.bind.annotation.RestController
+
+enum class ExampleErrorCode(
+    override val status: HttpStatus,
+    override val message: String,
+) : ErrorCode {
+    EXAMPLE_NOT_FOUND(HttpStatus.NOT_FOUND, "예시를 찾을 수 없습니다."),
+    EXAMPLE_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 존재하는 예시입니다."),
+    ;
+
+    override val code: String get() = name
+}
+
+@RestController
+class ExampleController {
+    data class CreateRequest(
+        @field:NotBlank(message = "이름을 입력해 주세요.")
+        val name: String = "",
+    )
+
+    data class ExampleResponse(
+        val name: String,
+    )
+
+    @GetMapping("/examples")
+    fun get() = ExampleResponse("example")
+
+    @PostMapping("/examples")
+    fun create(
+        @Valid @RequestBody request: CreateRequest,
+    ) = ExampleResponse(request.name)
+
+    @GetMapping("/examples/page")
+    fun page(
+        @RequestParam @Min(value = 1, message = "1 이상이어야 합니다.") page: Int,
+    ) = ExampleResponse("page $page")
+
+    @GetMapping("/examples/missing")
+    fun missing(): ExampleResponse = throw BusinessException(ExampleErrorCode.EXAMPLE_NOT_FOUND)
+
+    @PostMapping("/examples/conflict")
+    fun conflict(): ExampleResponse =
+        throw BusinessException(ExampleErrorCode.EXAMPLE_ALREADY_EXISTS)
+
+    @GetMapping("/examples/boom")
+    fun boom(): ExampleResponse =
+        throw IllegalStateException("select * from member where password = 'secret'")
+}
