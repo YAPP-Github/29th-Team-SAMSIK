@@ -80,6 +80,7 @@ com.samsik/
   - 예: `MEMBER_NOT_FOUND`(404), `MEMBER_EMAIL_ALREADY_EXISTS`(409)
 - `fieldErrors`: 입력 검증 실패(400)에만 포함
   - 구성: `field`, `code`(제약 이름), `message`
+  - `field` 경로는 점 표기: `address.city`, `items.0.name`
   - 입력값 미포함
 - 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
   - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
