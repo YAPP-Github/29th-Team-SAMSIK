@@ -27,6 +27,10 @@ import java.sql.SQLException
 class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
+    private companion object {
+        val INDEX_BRACKET = Regex("\\[([^\\]]*)]")
+    }
+
     @ExceptionHandler(BusinessException::class)
     fun handleBusiness(
         ex: BusinessException,
@@ -73,7 +77,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
     ): ResponseEntity<Any> {
         val fieldErrors =
             ex.bindingResult.fieldErrors.map {
-                FieldErrorDetail(it.field, it.code ?: "Invalid", it.defaultMessage ?: "")
+                FieldErrorDetail(toDotPath(it.field), it.code ?: "Invalid", it.defaultMessage ?: "")
             }
         return validationProblem(ex, fieldErrors, request)
     }
@@ -90,7 +94,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
                     result.methodParameter.parameterName
                         ?: "arg${result.methodParameter.parameterIndex}"
                 result.resolvableErrors.map { error ->
-                    val field = (error as? FieldError)?.field ?: name
+                    val field = (error as? FieldError)?.field?.let(::toDotPath) ?: name
                     FieldErrorDetail(
                         field,
                         error.codes?.firstOrNull()?.substringBefore('.') ?: "Invalid",
@@ -156,17 +160,9 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             ex.originalMessage.startsWith("Missing required creator property")
 
     private fun fieldPath(ex: DatabindException): String =
-        buildString {
-            ex.path.forEach { ref ->
-                val name = ref.propertyName
-                if (name != null) {
-                    if (isNotEmpty()) append('.')
-                    append(name)
-                } else {
-                    append('[').append(ref.index).append(']')
-                }
-            }
-        }
+        ex.path.joinToString(".") { ref -> ref.propertyName ?: ref.index.toString() }
+
+    private fun toDotPath(path: String): String = path.replace(INDEX_BRACKET, ".$1").trimStart('.')
 
     private fun problem(
         ex: Exception,

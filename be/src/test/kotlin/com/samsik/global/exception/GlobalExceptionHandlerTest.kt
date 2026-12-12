@@ -212,4 +212,30 @@ class GlobalExceptionHandlerTest(
             jsonPath("$.code") { value("METHOD_NOT_ALLOWED") }
         }
     }
+
+    @Test
+    fun `중첩 객체와 배열의 필드 경로는 점 표기로 반환한다`() {
+        mockMvc
+            .post("/examples/orders") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"items":[{"name":"a"},{"name":""}],"address":{"city":""}}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.fieldErrors[?(@.field=='items.1.name')]") { exists() }
+                jsonPath("$.fieldErrors[?(@.field=='address.city')]") { exists() }
+            }
+    }
+
+    @Test
+    fun `깨진 JSON의 배열 필드 경로도 점 표기로 반환한다`() {
+        mockMvc
+            .post("/examples/orders") {
+                contentType = MediaType.APPLICATION_JSON
+                content = """{"items":[{"name":"a"},{}],"address":{"city":"서울"}}"""
+            }.andExpect {
+                status { isBadRequest() }
+                jsonPath("$.fieldErrors[0].field") { value("items.1.name") }
+                jsonPath("$.fieldErrors[0].code") { value("Required") }
+            }
+    }
 }

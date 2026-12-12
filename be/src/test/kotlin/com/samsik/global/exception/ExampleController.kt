@@ -57,6 +57,28 @@ class ExampleController {
         @Valid @RequestBody request: StrictRequest,
     ) = ExampleResponse(request.name)
 
+    data class ItemRequest(
+        @field:NotBlank(message = "이름을 입력해 주세요.")
+        val name: String,
+    )
+
+    data class OrderRequest(
+        @field:Valid
+        val items: List<ItemRequest>,
+        @field:Valid
+        val address: AddressRequest,
+    )
+
+    data class AddressRequest(
+        @field:NotBlank(message = "도시를 입력해 주세요.")
+        val city: String,
+    )
+
+    @PostMapping("/examples/orders")
+    fun order(
+        @Valid @RequestBody request: OrderRequest,
+    ) = ExampleResponse("order ${request.items.size}")
+
     @GetMapping("/examples/missing")
     fun missing(): ExampleResponse = throw BusinessException(ExampleErrorCode.EXAMPLE_NOT_FOUND)
 
