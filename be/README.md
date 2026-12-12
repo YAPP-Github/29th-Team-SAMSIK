@@ -45,14 +45,50 @@ curl localhost:8080/actuator/health
 
 | 이름 | 설명 | 기본값 |
 |---|---|---|
-| `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` | 없음 |
+| `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` (DB 없이 띄울 때 `nodb`를 함께 켠다) | 없음 |
 | `DB_URL` | JDBC URL | 없음 |
 | `DB_USERNAME` | DB 사용자 | 없음 |
 | `DB_PASSWORD` | DB 비밀번호 | 없음 |
 | `SERVER_PORT` | 서버 포트 | `8080` |
 | `DB_PORT` | `compose.yaml`의 호스트 포트 | `5432` |
 
-모든 프로파일에서 `DB_*`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다.
+모든 프로파일에서 `DB_*`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다. 예외는 `nodb` 프로파일이다.
+
+`.env.example`을 복사해 `.env`를 만든다: `cp .env.example .env`
+
+## 컨테이너
+
+배포 이미지는 `be/Dockerfile`로 만든다. 인프라(ECS)와 앱 사이의 실행 계약은 아래와 같다. 바꿀 때는 Task Definition과 함께 바꾼다.
+
+| 항목 | 값 |
+|---|---|
+| 빌드 컨텍스트 | `be/` (`docker build be/`) |
+| CPU 아키텍처 | `linux/arm64` (DEV EC2 `t4g`). 다른 아키텍처는 `--platform`으로 빌드한다 |
+| 베이스 이미지 | 빌드 `eclipse-temurin:25-jdk-noble`, 실행 `eclipse-temurin:25-jre-noble` (digest 고정) |
+| 실행 사용자 | `app` (UID·GID `10001`, root 아님) |
+| 포트 | `8080/tcp` (`SERVER_PORT`로 변경) |
+| 환경변수 | 위 표와 같다. `dev`·`prod`는 `DB_*`를 반드시 주입한다. 비밀값은 Parameter Store에서 주입한다 |
+| JVM 옵션 | 기본 `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError`. 바꿀 때는 이 변수를 덮어쓴다 |
+| 헬스체크 | `GET /actuator/health` → `200`, `{"status":"UP"}`. 상세 정보는 노출하지 않는다 |
+| 헬스체크 명령 | `["CMD", "/app/healthcheck.sh"]` (이미지에 curl이 없다) |
+| 종료 | SIGTERM을 받으면 graceful shutdown, 최대 20초. ECS `stopTimeout`은 30초 이상으로 둔다 |
+| 테스트 | 이미지 빌드는 테스트를 돌리지 않는다. 테스트는 CI가 맡는다 |
+
+```bash
+docker build --platform linux/arm64 -t samsik-be:local .
+
+# DB 없이 확인 (임시 nodb 프로파일)
+docker run --rm -p 8080:8080 -e SPRING_PROFILES_ACTIVE=dev,nodb samsik-be:local
+
+# 로컬 PostgreSQL에 붙여 확인 (docker compose up -d 뒤, .env 값을 넘긴다)
+docker run --rm -p 8080:8080 --env-file .env -e SPRING_PROFILES_ACTIVE=dev \
+  -e DB_URL=jdbc:postgresql://host.docker.internal:5432/samsik samsik-be:local
+
+curl localhost:8080/actuator/health
+```
+
+- `nodb` 프로파일은 DB 자동 설정을 끈다. JPA 엔티티나 리포지토리가 생기면 이 프로파일로는 뜨지 않는다. DEV DB가 준비되면 지운다.
+- 베이스 이미지를 올릴 때는 `docker buildx imagetools inspect <이미지:태그>`로 digest를 확인해 Dockerfile의 태그와 digest를 함께 바꾼다.
 
 ## 검증
 
