@@ -2,7 +2,7 @@
 
 Kotlin + Spring Boot 싱글 모듈 앱이다. 브랜치, 커밋, PR 같은 저장소 공통 규칙은 루트 [AGENTS.md](../AGENTS.md)를 따른다.
 
-BE 전용 스킬은 `be/.claude/skills/`에 둔다.
+코드 작성 규칙은 [AGENTS.md](AGENTS.md)에 있다. BE 전용 스킬은 `be/.claude/skills/`에 둔다.
 
 ## 스택
 
