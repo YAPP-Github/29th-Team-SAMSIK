@@ -106,12 +106,63 @@ curl localhost:8080/actuator/health
 - `nodb`는 `application.yaml`의 `dev & nodb` 문서로 DB 자동 설정을 끈다. `dev`와 함께 켤 때만 적용되고 `prod,nodb`나 `nodb` 단독은 DB 없이 뜨지 않는다. JPA 엔티티나 리포지토리가 생기면 이 조합으로도 뜨지 않는다. DEV DB가 준비되면 이 문서를 지운다.
 - 베이스 이미지를 올릴 때는 `docker buildx imagetools inspect <이미지:태그>`로 digest를 확인해 Dockerfile의 태그와 digest를 함께 바꾼다.
 
+## API 명세와 FE 연동
+
+`be/spec/openapi.yaml`이 FE와 공유하는 API 계약, 생성 방법과 규칙은 [AGENTS.md](AGENTS.md)의 "API 명세"
+
+### 오류 응답
+
+- 모든 오류는 `application/problem+json`
+  - 항상 포함: `status` `title` `detail` `instance` `code`
+- 분기 기준: 공통 처리는 HTTP 상태, 업무 처리는 `code`
+- 화면 표시 문구: `detail`, `fieldErrors[].message` 그대로 사용
+- `fieldErrors`: `code`가 `VALIDATION_FAILED`인 응답에만 포함
+  - JSON 형식 오류와 본문 누락은 빈 배열이므로 `detail`로 대체 표시
+  - `field`: 점 표기(`items.0.name`), React Hook Form 경로와 동일
+  - 쿼리 파라미터 오류: 대응하는 폼 필드 부재
+- `fieldErrors[].code`
+  - `Required`: 누락, null
+  - `InvalidFormat`: 본문의 타입, 형식 오류
+  - `TypeMismatch`: 경로, 쿼리 변수 오류
+  - 검증 어노테이션 이름: `NotBlank`, `Min` 등
+- `@NotBlank` 필드
+  - 공백만 입력해도 FE의 `minLength: 1` 검증 통과
+  -> BE의 `NotBlank` 오류를 해당 필드에 표시
+
+### 요청 값
+
+- 명세 타입 그대로만 수용
+  - 정수 필드에 `2.5`, `"2"` 불가, enum은 이름 문자열만 (`@JsonValue`가 있으면 그 값)
+  - 날짜, 시각, 숫자, enum에 빈 문자열은 400
+    -> RHF의 `""`는 `undefined`나 `null`로 바꿔서 전송
+- 알 수 없는 필드는 무시, 경로 끝에 `/`를 붙이면 404
+
+### Orval 설정
+
+- 생성 클라이언트는 기본적으로 4xx에서 throw하지 않고 `{ status, data }` 유니온 반환
+  -> `isError`, `onError` 미동작, 아래 중 하나를 선택
+  - 커스텀 mutator가 4xx와 5xx를 `ApiError(status, problem)`로 throw, `override.fetch.includeHttpResponseReturnType: false`
+  - 유니온 유지, `res.status`로 좁히기
+- 네트워크와 CORS 실패: `TypeError`, mutator가 별도 분기
+- 기본 URL: 명세에서 `servers` 제거
+  -> `NEXT_PUBLIC_API_BASE_URL`을 빌드 때 주입, 값이 없으면 mutator가 실패하도록 구성
+- 쿼리 키는 URL 문자열, 모든 변경이 POST라서 변경 뒤 상세와 목록 키를 직접 무효화
+- MSW 목은 2xx만 생성, 오류 목은 FE가 직접 작성
+
+### 타입
+
+- 응답 필드: 항상 포함, nullable은 `T | null`
+- 요청의 선택 필드: `T | null`, 생략 허용
+- 시각은 ISO-8601 UTC 문자열 (`new Date(str)`)
+- `Long`은 JS `number`, ID는 2^53 미만 유지 (자동 증가 ID는 안전)
+
 ## 검증
 
 ```bash
 ./gradlew spotlessApply   # 포맷 적용
 ./gradlew spotlessCheck   # 포맷 확인
 ./gradlew build           # 컴파일 + 테스트 (Docker 필요)
+./gradlew generateOpenApi # API 명세 재생성 (Docker 필요)
 ```
 
 - 테스트는 Testcontainers로 PostgreSQL 실행, Docker 실행 필수

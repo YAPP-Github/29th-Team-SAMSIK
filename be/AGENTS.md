@@ -16,6 +16,8 @@
 
 - 인증(Spring Security) 미도입
   -> 방식 확정 후 별도 작업으로 추가
+- FQCN 금지: 클래스는 `import`로 가져오기
+- `ObjectMapper` 빈 직접 등록 금지, 설정은 `spring.jackson.*`
 - 의존성은 처음 쓰는 기능 PR에서 추가
   - 쓰지 않는 의존성 선제 추가 금지
   - 공통 추상 클래스 선제 생성 금지
@@ -47,6 +49,11 @@ com.samsik/
 - 경로: 소문자 복수형 kebab-case, `/api` 접두어와 URL 버전 미사용
 - 성공 응답: Response DTO 직접 반환, 공통 성공 Wrapper 미사용
   - 목록 응답: 배열 대신 객체로 감싸기 (`{ "items": [...] }`), 페이지 정보 추가 대비
+- 응답 상태는 `@ResponseStatus`로 선언, `ResponseEntity` 반환 금지
+  - 원인: `ResponseEntity`의 상태가 명세에 미반영, FE가 201을 오류로 오인
+  - 본문 없는 API: `@ResponseStatus(HttpStatus.NO_CONTENT)`
+- 요청 값은 명세 타입 그대로만 수용
+  - 정수 필드의 소수(`2.5`)와 숫자 문자열(`"2"`), enum의 숫자와 빈 문자열은 400 (`spring.jackson` 설정)
 - 호환성을 깨는 변경은 FE와 사전 합의 후 명세 수정
 
 | 동작 | Method | 경로 예시 | 성공 상태 |
@@ -106,6 +113,47 @@ com.samsik/
 - 사용자 입력값의 오류 응답 포함 금지
   - 타입 변환 실패도 값 없이 일반 메시지만 응답
 
+## API 명세
+
+`be/spec/openapi.yaml`은 코드에서 생성하는 OpenAPI 명세이고 FE의 Orval 입력, 직접 수정 금지
+
+```bash
+./gradlew generateOpenApi   # be/spec/openapi.yaml 재생성 (Docker 필요)
+```
+
+- API를 추가하거나 바꾸면 같은 PR에서 재생성한 파일 커밋
+  - 다른 PR이 먼저 병합되면 rebase 후 재생성, 충돌은 어느 쪽이든 고른 뒤 재생성
+- Feature 명세(`spec/`)의 API 계약은 구현 전 합의용
+  -> 구현 뒤 확정 스키마는 `be/spec/openapi.yaml`, 둘이 다르면 명세 수정
+- Swagger UI와 명세 엔드포인트는 `local`, `dev`에서만 열림, 그 밖의 프로파일은 모두 닫힘
+- 공통 오류 응답(`ErrorResponse`): 500은 모든 API에, 400은 입력이 있는 API에 자동 부착
+  - 404, 409 같은 업무 오류는 API별 `@ApiResponse`로 선언
+
+### 명세 규칙
+
+- DTO 이름: 요청 본문 `*Request`, 응답 `*Response`, 쿼리 파라미터 객체 `*Query`
+  - `*Request`, `*Response`는 패키지가 달라도 유일해야 함
+    -> 동명 DTO는 스키마 하나로 합쳐져 한쪽 응답이 다른 쪽 스키마를 가리킴
+  - `ErrorResponse`, `FieldError`는 공통 스키마 이름이라 사용 금지
+- Response
+  - 응답에서만 쓰이는 스키마는 모든 필드가 `required` (`null`도 내려보내므로)
+  - `@JsonInclude`로 null 생략 금지, DTO 상속과 다형성(`sealed`) 금지
+  - Spring Data `Page` 직접 반환 금지, 자체 목록 응답 사용
+- Request
+  - 기본값이 있는 non-null 필드 금지
+    -> springdoc 3.2.1이 `required`로 표시해 서버보다 엄격한 명세가 됨 (springdoc #3463)
+  - 선택 필드는 `T?`
+- 쿼리 파라미터 객체는 자동으로 펼쳐짐 (`@ParameterObject` 불필요), 기본값은 `*Query`에서만 허용
+- 컨트롤러 메서드 이름은 전체에서 고유하게 (`createMember`)
+  - 이름이 `operationId`가 되어 Orval 함수 이름이 되고, 중복 시 `generateOpenApi` 실패
+- 태그는 `com.samsik.domain.<이름>` 패키지의 `<이름>`으로 고정
+- 시각은 `Instant`(UTC)로 주고받음, `LocalDateTime` 등 오프셋 없는 타입 금지
+  -> FE의 zod `date-time` 검증이 거부
+- `Long`(int64)과 `BigDecimal`은 JS `number`
+  -> 2^53 초과 ID나 금액이 생기면 문자열 직렬화 결정
+- 테스트 전용 컨트롤러는 `com.samsik.fixture` 패키지에 배치
+  -> 그 밖에 두면 `generateOpenApi` 실패
+
 ## DTO와 Entity
 
 - Request, Response DTO 분리, `data class`와 `val`로 불변 구성
@@ -154,11 +202,12 @@ com.samsik/
 ## 테스트
 
 - DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
-- Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트
+- Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트와 `fixture`의 테스트 전용 컨트롤러
 - 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
 
 ## 작업을 마치기 전에
 
 - 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건) 선독
 - `./gradlew spotlessCheck build` 통과 확인
+- API를 바꿨다면 `./gradlew generateOpenApi`로 명세 재생성
   - 포맷 불일치 시 `./gradlew spotlessApply` 실행
