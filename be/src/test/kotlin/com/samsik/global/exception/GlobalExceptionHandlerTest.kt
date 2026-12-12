@@ -195,4 +195,21 @@ class GlobalExceptionHandlerTest(
             jsonPath("$.code") { value("INTERNAL_SERVER_ERROR") }
         }
     }
+
+    @Test
+    fun `필수 파라미터 누락은 400을 반환한다`() {
+        mockMvc.get("/examples/page").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("BAD_REQUEST") }
+            jsonPath("$.instance") { value("/examples/page") }
+        }
+    }
+
+    @Test
+    fun `허용하지 않는 메서드는 405를 반환한다`() {
+        mockMvc.post("/examples/page").andExpect {
+            status { isMethodNotAllowed() }
+            jsonPath("$.code") { value("METHOD_NOT_ALLOWED") }
+        }
+    }
 }
