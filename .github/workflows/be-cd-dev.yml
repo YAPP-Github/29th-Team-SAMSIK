@@ -2,8 +2,10 @@
 #   1. 이미지 확인: ECR에 이번 커밋 SHA 태그 이미지가 있으면 그 digest를 쓰고 2단계를 건너뛴다
 #   2. 빌드·push: arm64 이미지를 빌드해 ECR에 커밋 SHA 태그로 push한다
 #   3. Task Definition 등록: 템플릿에 digest 고정 이미지를 넣어 새 리비전을 등록한다
-#   4. Service 갱신: Service가 있으면 새 리비전으로 바꾸고, 없으면 만든다
-#   5. 롤아웃 확인: 새 Task가 헬스체크를 통과해 rolloutState가 COMPLETED가 될 때까지 기다리고, 실패·롤백이면 워크플로를 실패시킨다
+#   4. Service 갱신: Service가 있으면 새 리비전으로 바꾸고, 없으면 만든다. 어느 쪽이든 배포 설정(Circuit Breaker 자동 롤백)을 함께 맞춘다
+#   5. 롤아웃 확인: 새 Task가 헬스체크를 통과해 rolloutState가 COMPLETED가 될 때까지 기다린다
+#      결과는 success(새 리비전 배포), rolled_back(이전 리비전으로 되돌아감), failed(되돌릴 리비전이 없거나 시간 초과, 수동 복구 필요)
+#      success가 아니면 워크플로를 실패시킨다
 #   6. 알림: 결과를 디스코드로 보낸다
 # secrets: AWS_DEPLOY_ROLE_ARN     배포 Role ARN (GitHub OIDC)
 #          DISCORD_WEBHOOK_DEPLOY  배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
@@ -26,6 +28,8 @@ env:
   ECS_CLUSTER: samsik-dev
   ECS_SERVICE: samsik-be-dev
   TASK_DEFINITION_TEMPLATE: be/deploy/task-definition.dev.json
+  # EC2 1대에 Task 1개라 새 Task를 띄우기 전에 기존 Task를 내린다(minimumHealthyPercent=0)
+  DEPLOYMENT_CONFIGURATION: minimumHealthyPercent=0,maximumPercent=100,deploymentCircuitBreaker={enable=true,rollback=true}
 
 jobs:
   deploy:
@@ -93,47 +97,58 @@ jobs:
             --query 'services[0].status' --output text)
           if [ "$STATUS" = "ACTIVE" ]; then
             aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
-              --task-definition "$TASK_DEFINITION_ARN" > /dev/null
+              --task-definition "$TASK_DEFINITION_ARN" \
+              --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
             echo "Service 갱신"
           else
             aws ecs create-service --cluster "$ECS_CLUSTER" --service-name "$ECS_SERVICE" \
               --task-definition "$TASK_DEFINITION_ARN" --desired-count 1 --launch-type EC2 \
-              --deployment-configuration 'minimumHealthyPercent=0,maximumPercent=100,deploymentCircuitBreaker={enable=true,rollback=true}' \
-              > /dev/null
+              --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
             echo "Service 생성"
           fi
 
       - name: Wait for stable deployment
+        id: rollout
         env:
           TASK_DEFINITION_ARN: ${{ steps.taskdef.outputs.arn }}
         run: |
           set -euo pipefail
+          describe() {
+            aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query "$1" --output text
+          }
+          THIS="services[0].deployments[?taskDefinition=='${TASK_DEFINITION_ARN}'] | [0]"
+          ROLLOUT=""
           for i in $(seq 1 60); do
-            read -r STATUS ROLLOUT RUNNING FAILED < <(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-              --query "services[0].deployments[?taskDefinition=='${TASK_DEFINITION_ARN}'] | [0].[status, rolloutState, runningCount, failedTasks]" \
-              --output text)
+            read -r STATUS ROLLOUT RUNNING FAILED < <(describe "$THIS.[status, rolloutState, runningCount, failedTasks]")
             echo "[$i] $STATUS $ROLLOUT running=$RUNNING failed=$FAILED"
-            case "$ROLLOUT" in
-              COMPLETED) break ;;
-              FAILED)
-                REASON=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-                  --query "services[0].deployments[?taskDefinition=='${TASK_DEFINITION_ARN}'] | [0].rolloutStateReason" --output text)
-                echo "::error::새 리비전 배포 실패: $REASON"
-                exit 1 ;;
-            esac
+            case "$ROLLOUT" in COMPLETED | FAILED) break ;; esac
             sleep 15
           done
-          if [ "$ROLLOUT" != "COMPLETED" ]; then
-            echo "::error::15분 안에 롤아웃이 끝나지 않음 ($ROLLOUT)"
-            exit 1
-          fi
-          PRIMARY=$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-            --query 'services[0].deployments[?status==`PRIMARY`] | [0].taskDefinition' --output text)
+
+          # Circuit Breaker가 롤백하면 이전 리비전으로 새 PRIMARY 배포를 만든다.
+          # 최초 배포처럼 되돌릴 리비전이 없으면 PRIMARY는 이번 리비전으로 남는다.
+          PRIMARY=$(describe 'services[0].deployments[?status==`PRIMARY`] | [0].taskDefinition')
           echo "PRIMARY: $PRIMARY"
-          if [ "$PRIMARY" != "$TASK_DEFINITION_ARN" ]; then
-            echo "::error::PRIMARY가 이번 리비전이 아님 (롤백)"
-            exit 1
+          echo "primary=$PRIMARY" >> "$GITHUB_OUTPUT"
+
+          if [ "$ROLLOUT" = "COMPLETED" ] && [ "$PRIMARY" = "$TASK_DEFINITION_ARN" ]; then
+            echo "result=success" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+
+          if [ "$ROLLOUT" = "FAILED" ]; then
+            REASON=$(describe "$THIS.rolloutStateReason")
+          else
+            REASON="15분 안에 롤아웃이 끝나지 않음 ($ROLLOUT)"
+          fi
+          if [ "$PRIMARY" != "$TASK_DEFINITION_ARN" ] && [ "$PRIMARY" != "None" ]; then
+            echo "result=rolled_back" >> "$GITHUB_OUTPUT"
+            echo "::error::새 리비전 배포 실패, 이전 리비전으로 롤백: ${PRIMARY##*/} ($REASON)"
+          else
+            echo "result=failed" >> "$GITHUB_OUTPUT"
+            echo "::error::새 리비전 배포 실패, 되돌릴 리비전 없음. 수동 복구 필요 ($REASON)"
+          fi
+          exit 1
 
       - name: Notify Discord
         if: always()
@@ -141,6 +156,8 @@ jobs:
         env:
           WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_DEPLOY }}
           RESULT: ${{ job.status }}
+          ROLLOUT: ${{ steps.rollout.outputs.result }}
+          PRIMARY: ${{ steps.rollout.outputs.primary }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DIGEST: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
         run: |
@@ -149,10 +166,21 @@ jobs:
             echo "DISCORD_WEBHOOK_DEPLOY 없음: 알림 생략"
             exit 0
           fi
-          case "$RESULT" in success) ICON="✅ 성공" ;; cancelled) ICON="⏹️ 취소" ;; *) ICON="❌ 실패" ;; esac
+          NOTE=""
+          case "$RESULT" in
+            success) ICON="✅ 성공" ;;
+            cancelled) ICON="⏹️ 취소" ;;
+            *)
+              case "$ROLLOUT" in
+                rolled_back) ICON="↩️ 롤백"; NOTE="이전 리비전 \`${PRIMARY##*/}\`로 되돌림" ;;
+                failed) ICON="❌ 실패"; NOTE="되돌릴 리비전 없음, 수동 복구 필요" ;;
+                *) ICON="❌ 실패" ;;
+              esac ;;
+          esac
           TITLE="BE DEV 배포 $ICON · ${GITHUB_SHA:0:7}"
           MESSAGE=$(printf '**%s**\n브랜치 `%s` · 커밋 `%s`\n이미지 `%s`\n%s' \
             "$TITLE" "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" "${DIGEST:-없음}" "$RUN_URL")
+          if [ -n "$NOTE" ]; then MESSAGE=$(printf '%s\n%s' "$MESSAGE" "$NOTE"); fi
           post() { curl -fsS -X POST "${WEBHOOK_URL}?wait=true" -H "Content-Type: application/json" --data @- > /dev/null; }
           jq -n --arg content "$MESSAGE" '{username: "BE 배포", content: $content, allowed_mentions: {parse: []}}' | post ||
             jq -n --arg content "$MESSAGE" --arg title "$TITLE" \
