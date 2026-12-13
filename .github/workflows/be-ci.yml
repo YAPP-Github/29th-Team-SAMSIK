@@ -37,8 +37,9 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          # be/ 앱(gradlew)이 아직 없으면 검사할 것이 없다
-          if [ -f be/gradlew ] && git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(be/|\.github/workflows/be-ci\.yml$)'; then
+          # be/ 앱(gradlew)이 없으면 검사할 것이 없다. 변경 목록은 파일에 담는다(파이프면 pipefail에서 SIGPIPE로 실패)
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
+          if [ -f be/gradlew ] && grep -qE '^(be/|\.github/workflows/be-ci\.yml$)' "$RUNNER_TEMP/changed.txt"; then
             echo "be=true" >> "$GITHUB_OUTPUT"
           else
             echo "be/ 변경 없음 또는 be/ 앱 없음: 통과"
