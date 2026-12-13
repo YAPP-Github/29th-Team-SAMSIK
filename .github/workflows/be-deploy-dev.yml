@@ -9,7 +9,7 @@
 #   6. 알림: 결과를 디스코드로 보낸다
 # secrets: AWS_DEPLOY_ROLE_ARN     배포 Role ARN (GitHub OIDC)
 #          DISCORD_WEBHOOK_DEPLOY  배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
-name: BE CD (DEV)
+name: BE Deploy Dev
 
 on:
   workflow_dispatch:

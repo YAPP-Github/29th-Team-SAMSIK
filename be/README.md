@@ -108,7 +108,7 @@ curl localhost:8080/actuator/health
 
 ## 배포
 
-DEV는 ECS(EC2 `t4g` 1대)에 배포한다. Actions → **BE CD (DEV)** → Run workflow에서 브랜치를 골라 수동 실행한다.
+DEV는 ECS(EC2 `t4g` 1대)에 배포한다. Actions → **BE Deploy Dev** → Run workflow에서 브랜치를 골라 수동 실행한다.
 
 | 파일 | 역할 |
 |---|---|
