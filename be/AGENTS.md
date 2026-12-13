@@ -189,8 +189,8 @@ com.samsik/
   - 공개 경로 추가는 경로 단위로 명시, 이유를 PR에 기재 (수정 위치와 테스트는 "첫 도메인 추가 순서")
   - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 환경(현재 `local`, `dev`)의 문서 경로 제외)
 - 공개 경로
-  - `/actuator/health`: 컨테이너 헬스체크(`healthcheck.sh`)와 사람용 확인, 인증 없이 200 유지
-  - `GET /actuator/health/liveness`: 컨테이너 헬스체크(`healthcheck.sh`) 권장 경로, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
+  - `/actuator/health`: 사람용 확인, 인증 없이 200 유지
+  - `GET /actuator/health/liveness`: 컨테이너 헬스체크(`healthcheck.sh`) 경로, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
   - 그 밖의 health 하위 경로(`readiness`, 끝 `/` 포함)와 actuator는 `denyAll`: 인증 없으면 401, 인증돼도 403
     - 이유: 인증 도입 뒤 노출 설정이 바뀌어도 로그인 사용자에게 `env`, `heapdump`가 열리지 않게 함
     - 공개 경로 추가는 정확한 경로와 메서드 단위, 테스트는 `SecurityChainTest`

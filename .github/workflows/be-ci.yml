@@ -1,9 +1,9 @@
-# BE PR 필수 검사: be/에서 포맷 확인, 빌드(테스트 포함), OpenAPI 명세 갱신 확인을 돌린다. (main 규칙의 필수 체크)
+# BE PR 필수 검사: be/에서 nginx 설정 검사, 포맷 확인, 빌드(테스트 포함), OpenAPI 명세 갱신 확인을 돌린다. (main 규칙의 필수 체크)
 # 대상 브랜치를 가리지 않고 모든 PR에서 돈다. 다른 작업 브랜치에 쌓은 PR도 검사한다. int는 PR 없이 병합한다.
 # be/와 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
 # (paths 필터로 workflow를 아예 안 돌리면 체크가 "대기 중"으로 남아 병합이 막힌다)
 # 테스트가 Testcontainers로 PostgreSQL을 띄우므로 Docker가 있는 ubuntu-latest에서 돈다.
-# 배포(ECR·ECS)는 여기에 없다. be-deploy-dev.yml이 맡는다.
+# 배포(ECR·ECS)는 여기에 없다. be-deploy-dev.yml, be-deploy-prd.yml이 맡는다.
 name: BE CI
 
 on:
@@ -45,6 +45,13 @@ jobs:
             echo "be/ 변경 없음 또는 be/ 앱 없음: 통과"
             echo "be=false" >> "$GITHUB_OUTPUT"
           fi
+
+      # nginx 설정을 DEV, PRD 값으로 각각 검사한다. PRD 전용 설정은 DEV 배포에서 실행되지 않아 여기서 문법 오류를 잡는다
+      - name: Nginx config
+        if: steps.changes.outputs.be == 'true'
+        run: |
+          docker build -q -t samsik-nginx:ci deploy/nginx
+          deploy/nginx/test.sh samsik-nginx:ci
 
       # be/mise.toml의 JDK 버전을 그대로 쓴다 (로컬과 같은 버전)
       - if: steps.changes.outputs.be == 'true'
