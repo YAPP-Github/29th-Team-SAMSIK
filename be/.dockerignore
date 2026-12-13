@@ -1,0 +1,16 @@
+build/
+.gradle/
+.kotlin/
+out/
+.idea/
+*.iml
+.claude/
+src/test/
+.env*
+*.pem
+compose.yaml
+README.md
+mise.toml
+.editorconfig
+.gitignore
+.DS_Store
