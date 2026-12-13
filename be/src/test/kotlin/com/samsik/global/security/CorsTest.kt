@@ -5,6 +5,9 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import com.samsik.IntegrationTest
+import com.samsik.RawHttp
+import com.samsik.assertProblem
+import com.samsik.httpRequest
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -24,7 +27,6 @@ import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.options
-import java.net.Socket
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -36,8 +38,10 @@ private const val APP = "https://app.example.com"
 @IntegrationTest
 class CorsTest(
     @Autowired private val mockMvc: MockMvc,
-    @LocalServerPort private val port: Int,
+    @LocalServerPort port: Int,
 ) {
+    private val http = RawHttp(port)
+
     private fun preflight(
         origin: String,
         method: String = "POST",
@@ -81,6 +85,7 @@ class CorsTest(
         )
         assertEquals("3600", response.getHeader(HttpHeaders.ACCESS_CONTROL_MAX_AGE))
         assertTrue(response.getHeaders(HttpHeaders.VARY).contains("Origin"))
+        assertNotNull(response.getHeader("X-Request-Id"))
     }
 
     @ParameterizedTest(name = "origin {0}")
@@ -114,38 +119,33 @@ class CorsTest(
     }
 
     @Test
-    fun `허용한 origin의 인증 실패 응답에도 CORS 헤더가 붙어 FE가 본문을 읽을 수 있다`() {
+    fun `허용한 origin의 인증 실패 응답에도 CORS 헤더가 붙고 요청 ID 헤더를 노출한다`() {
         val response =
             mockMvc.get("/secured/member") { header(HttpHeaders.ORIGIN, APP) }.andReturn().response
         assertEquals(401, response.status)
         assertEquals(APP, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
         assertNull(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+        assertEquals("X-Request-Id", response.getHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
     }
 
-    private fun statusOf(origin: String): Int =
-        Socket("localhost", port).use { socket ->
-            val request =
-                listOf(
-                    "POST /secured/member HTTP/1.1",
-                    "Host: api.example.com",
-                    "Connection: close",
-                    "Content-Length: 0",
-                    "X-Forwarded-Proto: https",
-                    "Origin: $origin",
-                ).joinToString("\r\n", postfix = "\r\n\r\n")
-            socket.getOutputStream().write(request.toByteArray())
-            socket.getOutputStream().flush()
-            socket
-                .getInputStream()
-                .bufferedReader()
-                .readLine()
-                .split(" ")[1]
-                .toInt()
-        }
-
     @Test
-    fun `TLS를 종단하는 ALB 뒤에서 같은 출처 POST는 CORS로 거절되지 않고 인증 단계까지 간다`() {
-        assertEquals(401, statusOf("https://api.example.com"))
+    fun `TLS를 종단하는 ALB 뒤에서 같은 출처 POST가 CORS로 거절되지 않고 인증 단계까지 간다`() {
+        val raw =
+            httpRequest(
+                "POST",
+                "/secured/member",
+                "Host: api.example.com",
+                "Content-Length: 0",
+                "X-Forwarded-Proto: https",
+                "Origin: https://api.example.com",
+            )
+        assertProblem(
+            http.exchange(raw),
+            401,
+            "AUTHENTICATION_REQUIRED",
+            "로그인이 필요합니다.",
+            "/secured/member",
+        )
     }
 
     private fun bind(value: String) =

@@ -7,6 +7,12 @@ spring:
       accept-float-as-int: false
     mapper:
       allow-coercion-of-scalars: false
+    read:
+      strict-duplicate-detection: true
+    factory:
+      constraints:
+        read:
+          max-document-length: 1000000
     datatype:
       enum:
         fail-on-numbers-for-enums: true
@@ -14,7 +20,19 @@ spring:
     url: ${DB_URL}
     username: ${DB_USERNAME}
     password: ${DB_PASSWORD}
+    hikari:
+      connection-timeout: 2000
+      validation-timeout: 1000
+      data-source-properties:
+        connectTimeout: 3
+        socketTimeout: 30
+        tcpKeepAlive: true
+        logServerErrorDetail: false
+  transaction:
+    default-timeout: 10s
   web:
+    locale: ko_KR
+    locale-resolver: fixed
     resources:
       add-mappings: false
   jpa:
@@ -22,14 +40,24 @@ spring:
     hibernate:
       ddl-auto: validate
   flyway:
-    enabled: true
+    validate-migration-naming: true
+    fail-on-missing-locations: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
 
+logging:
+  pattern:
+    correlation: "[%X{requestId:-}] "
+
 server:
-  port: ${SERVER_PORT:8080}
-  forward-headers-strategy: native
   shutdown: graceful
+  max-http-request-header-size: 16KB
+  tomcat:
+    keep-alive-timeout: 65s
+  request:
+    header:
+      forwarded:
+        strategy: web-server
 
 app:
   cors:
@@ -42,7 +70,8 @@ management:
         include: health
   endpoint:
     health:
-      show-details: never
+      probes:
+        enabled: true
 
 springdoc:
   writer-with-order-by-keys: true

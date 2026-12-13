@@ -1,29 +1,70 @@
 package com.samsik.global.security
 
+import com.samsik.OpenApiTest
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.runner.WebApplicationContextRunner
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
+import org.springframework.http.HttpMethod
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity
+import org.springframework.test.web.servlet.MockMvc
+import org.springframework.test.web.servlet.get
+import org.springframework.test.web.servlet.request
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get
 import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-class DocsAccessConfigTest {
-    @Configuration
-    @EnableWebSecurity
-    @Import(SecurityConfig::class, SecurityProblemHandler::class)
-    class ChainConfig {
-        @Bean
-        fun jsonMapper(): JsonMapper = JsonMapper.builder().build()
+/** `@Configuration`을 붙이면 컴포넌트 스캔에 잡혀 다른 컨텍스트를 깨므로 붙이지 않는다. */
+@EnableWebSecurity
+@Import(SecurityConfig::class, SecurityProblemHandler::class)
+private class ChainConfig {
+    @Bean
+    fun jsonMapper(): JsonMapper = JsonMapper.builder().build()
+}
+
+@OpenApiTest
+class DocsAccessTest(
+    @Autowired private val mockMvc: MockMvc,
+) {
+    @ParameterizedTest(name = "{0} {1} -> {2}")
+    @CsvSource(
+        "GET,/v3/api-docs,200",
+        "GET,/v3/api-docs.yaml,200",
+        "GET,/v3/api-docs/swagger-config,200",
+        "GET,/swagger-ui/index.html,200",
+        "GET,/swagger-ui/swagger-ui.css,200",
+        "GET,/swagger-ui.html,302",
+        "HEAD,/v3/api-docs,200",
+        "HEAD,/swagger-ui/index.html,200",
+        "HEAD,/swagger-ui.html,302",
+        "GET,/webjars/swagger-ui/index.html,401",
+        "POST,/v3/api-docs,401",
+    )
+    fun `명세와 Swagger UI는 읽기만 인증 없이 열리고 그 밖은 닫혀 있다`(
+        method: String,
+        path: String,
+        status: Int,
+    ) {
+        mockMvc.request(HttpMethod.valueOf(method), path).andExpect { status { isEqualTo(status) } }
+    }
+
+    @Test
+    fun `swagger-ui html은 UI 첫 화면으로 이동시키고 Swagger UI의 CSP는 프레임 삽입만 막는다`() {
+        mockMvc.get("/swagger-ui.html").andExpect {
+            header { string("Location", "/swagger-ui/index.html") }
+        }
+        mockMvc.get("/swagger-ui/index.html").andExpect {
+            header { string("Content-Security-Policy", "frame-ancestors 'none'") }
+        }
     }
 
     private val runner =
@@ -54,15 +95,15 @@ class DocsAccessConfigTest {
         assertTrue(message.orEmpty().startsWith("prod 프로파일에서는"), "$message")
     }
 
-    @Test
-    fun `prod에서 둘 다 꺼져 있거나 다른 프로파일이면 기동한다`() {
-        listOf(
-            arrayOf("spring.profiles.active=prod"),
-            arrayOf("spring.profiles.active=dev", "springdoc.api-docs.enabled=true"),
-            arrayOf("springdoc.api-docs.enabled=true", "springdoc.swagger-ui.enabled=true"),
-        ).forEach { properties ->
-            assertEquals(null, rootCauseOf(*properties), "${properties.toList()}")
-        }
+    @ParameterizedTest(name = "{0}에서 api-docs={1}")
+    @CsvSource("prod,false", "dev,true")
+    fun `prod에서 둘 다 꺼져 있거나 다른 프로파일이면 기동한다`(
+        profile: String,
+        apiDocs: Boolean,
+    ) {
+        assertNull(
+            rootCauseOf("spring.profiles.active=$profile", "springdoc.api-docs.enabled=$apiDocs"),
+        )
     }
 
     // 허용된 경로는 보안을 통과해 핸들러가 없어 404, 막힌 경로는 401
@@ -70,7 +111,6 @@ class DocsAccessConfigTest {
     @CsvSource(
         "true,false,/v3/api-docs,404",
         "true,false,/swagger-ui/index.html,401",
-        "true,false,/swagger-ui.html,401",
         "true,true,/swagger-ui/index.html,404",
         "false,false,/v3/api-docs,401",
     )
@@ -85,7 +125,7 @@ class DocsAccessConfigTest {
                 "springdoc.api-docs.enabled=$apiDocs",
                 "springdoc.swagger-ui.enabled=$swaggerUi",
             ).run { context ->
-                val mockMvc =
+                val chain =
                     MockMvcBuilders
                         .webAppContextSetup(
                             context.sourceApplicationContext as WebApplicationContext,
@@ -93,7 +133,7 @@ class DocsAccessConfigTest {
                         .build()
                 assertEquals(
                     expected,
-                    mockMvc
+                    chain
                         .perform(get(path))
                         .andReturn()
                         .response.status,

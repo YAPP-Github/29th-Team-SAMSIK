@@ -1,9 +1,10 @@
-logging:
-  level:
-    com.samsik: info
-
 springdoc:
   api-docs:
     enabled: false
   swagger-ui:
     enabled: false
+
+logging:
+  structured:
+    format:
+      console: ecs

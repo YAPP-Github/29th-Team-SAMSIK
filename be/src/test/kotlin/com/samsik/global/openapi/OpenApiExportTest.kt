@@ -58,6 +58,10 @@ class OpenApiExportTest(
                 .toString(Charsets.UTF_8)
         check(yaml.startsWith("openapi: 3.")) { "OpenAPI 명세가 아닙니다: ${yaml.take(80)}" }
 
+        check(!Regex("(?m)^servers:").containsMatchIn(yaml)) {
+            "명세에 서버 주소가 들어갔습니다. 배포 환경마다 달라지는 값이라 FE 클라이언트가 잘못된 주소를 씁니다."
+        }
+
         val duplicated =
             Regex("(?m)^\\s+operationId: (\\S+_\\d+)$")
                 .findAll(yaml)

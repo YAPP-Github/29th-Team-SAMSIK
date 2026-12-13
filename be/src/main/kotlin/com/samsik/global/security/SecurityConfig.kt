@@ -1,5 +1,6 @@
 package com.samsik.global.security
 
+import com.samsik.global.web.REQUEST_ID_HEADER
 import jakarta.servlet.DispatcherType
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
@@ -14,7 +15,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.savedrequest.NullRequestCache
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.AndRequestMatcher
 import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatcher
@@ -47,7 +48,10 @@ class SecurityConfig {
             cors { configurationSource = corsConfigurationSource }
             csrf { disable() }
             logout { disable() }
-            requestCache { requestCache = NullRequestCache() }
+            headers {
+                referrerPolicy { policy = ReferrerPolicy.NO_REFERRER }
+                contentSecurityPolicy { policyDirectives = "frame-ancestors 'none'" }
+            }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             exceptionHandling {
                 authenticationEntryPoint = problemHandler
@@ -56,6 +60,7 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize(errorDispatch, permitAll)
                 authorize("$actuatorBasePath/health", permitAll)
+                authorize(HttpMethod.GET, "$actuatorBasePath/health/liveness", permitAll)
                 authorize("$actuatorBasePath/**", denyAll)
                 if (apiDocsEnabled) {
                     readMethods.forEach { method ->
@@ -95,6 +100,7 @@ class SecurityConfig {
                         allowedOrigins = properties.allowedOrigins
                         allowedMethods = listOf("GET", "POST", "OPTIONS")
                         allowedHeaders = listOf("Content-Type", "Authorization")
+                        exposedHeaders = listOf(REQUEST_ID_HEADER)
                         allowCredentials = false
                         setMaxAge(CORS_MAX_AGE_SECONDS)
                     },
@@ -103,7 +109,7 @@ class SecurityConfig {
         }
 }
 
-internal fun requireDocsClosedInProd(
+private fun requireDocsClosedInProd(
     environment: Environment,
     apiDocsEnabled: Boolean,
     swaggerUiEnabled: Boolean,
@@ -116,5 +122,4 @@ internal fun requireDocsClosedInProd(
 }
 
 private const val CORS_MAX_AGE_SECONDS = 3600L
-
 private val log = LoggerFactory.getLogger(SecurityConfig::class.java)

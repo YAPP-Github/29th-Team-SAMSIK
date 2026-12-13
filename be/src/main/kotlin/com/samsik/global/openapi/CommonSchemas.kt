@@ -1,5 +1,6 @@
 package com.samsik.global.openapi
 
+import io.swagger.v3.oas.models.headers.Header
 import io.swagger.v3.oas.models.media.ArraySchema
 import io.swagger.v3.oas.models.media.Content
 import io.swagger.v3.oas.models.media.IntegerSchema
@@ -24,6 +25,11 @@ internal object CommonSchemas {
         ApiResponse().description(description).content(
             Content().addMediaType(PROBLEM_JSON, MediaType().schema(ref(ERROR_RESPONSE))),
         )
+
+    fun requestIdHeader(): Header =
+        Header()
+            .description("요청 ID. 문의나 로그 조회 시 함께 전달한다.")
+            .schema(StringSchema())
 
     private fun ref(name: String): Schema<*> = Schema<Any>().`$ref`("#/components/schemas/$name")
 

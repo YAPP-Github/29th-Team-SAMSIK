@@ -1,6 +1,7 @@
 package com.samsik.global.security
 
 import com.samsik.IntegrationTest
+import com.samsik.assertProblem
 import jakarta.servlet.DispatcherType
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
@@ -14,6 +15,7 @@ import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequ
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.head
+import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request
 import tools.jackson.databind.json.JsonMapper
 import kotlin.test.assertEquals
@@ -29,7 +31,6 @@ class SecurityChainTest(
         instance: String,
     ) = assertProblem(
         response,
-        jsonMapper,
         HttpStatus.UNAUTHORIZED,
         "AUTHENTICATION_REQUIRED",
         "로그인이 필요합니다.",
@@ -39,28 +40,46 @@ class SecurityChainTest(
     private fun forbidden(
         response: MockHttpServletResponse,
         instance: String,
-    ) = assertProblem(
-        response,
-        jsonMapper,
-        HttpStatus.FORBIDDEN,
-        "ACCESS_DENIED",
-        "접근 권한이 없습니다.",
-        instance,
-    )
+    ) = assertProblem(response, HttpStatus.FORBIDDEN, "ACCESS_DENIED", "접근 권한이 없습니다.", instance)
 
     private fun get(path: String) = mockMvc.get(path).andReturn().response
 
     @Test
-    fun `health는 인증 없이 200이다`() {
-        mockMvc.get("/actuator/health").andExpect { status { isOk() } }
+    fun `health는 인증 없이 200이고 본문은 상태와 그룹 이름뿐이다`() {
+        val body = mockMvc.get("/actuator/health").andExpect { status { isOk() } }.andReturn()
+        val json = jsonMapper.readTree(body.response.contentAsByteArray)
+        assertEquals("UP", json.path("status").asString())
+        assertEquals(setOf("status", "groups"), json.propertyNames().asSequence().toSet())
         mockMvc.head("/actuator/health").andExpect { status { isOk() } }
+    }
+
+    @Test
+    fun `liveness는 GET만 인증 없이 200이고 본문에 상세가 없다`() {
+        mockMvc.get("/actuator/health/liveness").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("UP") }
+            jsonPath("$.components") { doesNotExist() }
+        }
+        val path = "/actuator/health/liveness"
+        unauthorized(mockMvc.head(path).andReturn().response, path)
+        unauthorized(mockMvc.post(path).andReturn().response, path)
+    }
+
+    @Test
+    fun `응답에 보안 헤더가 붙는다`() {
+        val response = get("/nope")
+        assertEquals("nosniff", response.getHeader("X-Content-Type-Options"))
+        assertEquals("DENY", response.getHeader("X-Frame-Options"))
+        assertEquals("no-referrer", response.getHeader("Referrer-Policy"))
+        assertEquals("frame-ancestors 'none'", response.getHeader("Content-Security-Policy"))
     }
 
     @ParameterizedTest
     @ValueSource(
         strings = [
             "/actuator/env",
-            "/actuator/health/liveness",
+            "/actuator/health/readiness",
+            "/actuator/health/liveness/",
             "/actuator/health/",
         ],
     )
@@ -73,12 +92,16 @@ class SecurityChainTest(
     }
 
     @Test
-    fun `명세와 Swagger UI 경로는 프로파일이 없으면 닫혀 있다`() {
+    fun `명세와 Swagger UI 경로는 속성을 켜지 않으면 닫혀 있다`() {
         unauthorized(get("/v3/api-docs"), "/v3/api-docs")
     }
 
     @ParameterizedTest(name = "{0}: {1}")
-    @CsvSource("Accept,text/html", "Accept,*/*", "Authorization,Basic dXNlcjpwYXNz")
+    @CsvSource(
+        "Accept,text/html",
+        "Accept,*/*",
+        "Authorization,Basic dXNlcjpwYXNz",
+    )
     fun `인증 없는 보호 경로 접근은 헤더와 무관하게 401이고 세션과 헤더 힌트가 없다`(
         name: String,
         value: String,
@@ -118,7 +141,6 @@ class SecurityChainTest(
         assertNull(result.response.getHeader("Set-Cookie"))
         assertProblem(
             mockMvc.get("/nope") { with(user("member")) }.andReturn().response,
-            jsonMapper,
             HttpStatus.NOT_FOUND,
             "NOT_FOUND",
             "요청한 경로를 찾을 수 없습니다.",

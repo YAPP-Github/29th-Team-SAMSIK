@@ -56,9 +56,17 @@ class OpenApiConfig {
             if (!responses.containsKey("500")) {
                 responses.addApiResponse("500", CommonSchemas.errorResponseOf("서버 오류"))
             }
+            responses.values.forEach {
+                it.addHeaderObject(
+                    REQUEST_ID_HEADER,
+                    CommonSchemas.requestIdHeader(),
+                )
+            }
             operation
         }
 }
+
+private const val REQUEST_ID_HEADER = "X-Request-Id"
 
 internal fun domainTag(packageName: String): String? {
     val segments = packageName.split('.')
