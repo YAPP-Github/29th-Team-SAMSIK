@@ -43,7 +43,6 @@ import tools.jackson.core.exc.InputCoercionException
 import tools.jackson.databind.DatabindException
 import tools.jackson.databind.exc.InvalidNullException
 import tools.jackson.databind.exc.MismatchedInputException
-import tools.jackson.module.kotlin.KotlinInvalidNullException
 import java.sql.SQLException
 
 @RestControllerAdvice
@@ -295,8 +294,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         ex.path.isNotEmpty() && (ex is DatabindException || ex is InputCoercionException)
 
     private fun isRequiredViolation(ex: JacksonException): Boolean =
-        ex is KotlinInvalidNullException ||
-            ex is InvalidNullException ||
+        ex is InvalidNullException ||
             (ex is MismatchedInputException && ex.currentToken == JsonToken.VALUE_NULL) ||
             ex.originalMessage.startsWith("Missing required creator property")
 

@@ -109,7 +109,7 @@ class SecurityConfig {
         }
 }
 
-internal fun requireDocsClosedInProd(
+private fun requireDocsClosedInProd(
     environment: Environment,
     apiDocsEnabled: Boolean,
     swaggerUiEnabled: Boolean,

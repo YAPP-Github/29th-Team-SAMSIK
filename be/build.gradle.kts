@@ -71,7 +71,11 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    environment.keys.filter { it.startsWith("SPRING") }.forEach { environment.remove(it) }
+    // 개발자 셸의 DB 접속 정보와 Spring 설정이 테스트로 새어 실제 DB에 붙는 일을 막는다
+    val dbEnvironment = setOf("DB_URL", "DB_USERNAME", "DB_PASSWORD")
+    environment.keys
+        .filter { it.startsWith("SPRING") || it in dbEnvironment }
+        .forEach { environment.remove(it) }
     testLogging {
         exceptionFormat = TestExceptionFormat.FULL
         events("failed")

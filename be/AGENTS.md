@@ -318,8 +318,7 @@ data class MemberListQuery(
   -> 두 번째 목록 API 도입 시 중복이 확인되면 재검토
 - Spring Data `Page<T>`, `Pageable` 직접 반환과 수신 금지
   - `Page` 직렬화 구조는 안정 계약이 아님, 변환은 Service에서 `<도메인>ListResponse`로
-- 규칙 검증 예시: `PaginationConventionTest`와 `fixture/ExampleController`의 `/examples/list`
-  - fixture는 DTO를 컨트롤러 안에 중첩, 도메인 코드는 `dto/` 패키지로 분리
+- `*ListQuery`의 `page`, `size` 제약과 `*ListResponse`의 필드는 `DtoNamingTest`가 선언을 검사
 
 ## API 명세
 
