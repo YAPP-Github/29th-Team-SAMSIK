@@ -45,14 +45,14 @@ curl localhost:8080/actuator/health
 
 | 이름 | 설명 | 기본값 |
 |---|---|---|
-| `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` (DB 없이 띄울 때 `nodb`를 함께 켠다) | 없음 |
+| `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` (DEV를 DB 없이 띄울 때 `dev,nodb`) | 없음 |
 | `DB_URL` | JDBC URL | 없음 |
 | `DB_USERNAME` | DB 사용자 | 없음 |
 | `DB_PASSWORD` | DB 비밀번호 | 없음 |
 | `SERVER_PORT` | 서버 포트 | `8080` |
 | `DB_PORT` | `compose.yaml`의 호스트 포트 | `5432` |
 
-모든 프로파일에서 `DB_*`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다. 예외는 `nodb` 프로파일이다.
+모든 프로파일에서 `DB_*`는 기본값이 없다. 값을 주입하지 않으면 기동에 실패한다. 예외는 `dev,nodb` 조합이다.
 
 `.env.example`을 복사해 `.env`를 만든다: `cp .env.example .env`
 
@@ -87,7 +87,7 @@ docker run --rm -p 8080:8080 --env-file .env -e SPRING_PROFILES_ACTIVE=dev \
 curl localhost:8080/actuator/health
 ```
 
-- `nodb` 프로파일은 DB 자동 설정을 끈다. JPA 엔티티나 리포지토리가 생기면 이 프로파일로는 뜨지 않는다. DEV DB가 준비되면 지운다.
+- `nodb`는 `application.yaml`의 `dev & nodb` 문서로 DB 자동 설정을 끈다. `dev`와 함께 켤 때만 적용되고 `prod,nodb`나 `nodb` 단독은 DB 없이 뜨지 않는다. JPA 엔티티나 리포지토리가 생기면 이 조합으로도 뜨지 않는다. DEV DB가 준비되면 이 문서를 지운다.
 - 베이스 이미지를 올릴 때는 `docker buildx imagetools inspect <이미지:태그>`로 digest를 확인해 Dockerfile의 태그와 digest를 함께 바꾼다.
 
 ## 검증

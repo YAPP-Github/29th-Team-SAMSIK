@@ -7,7 +7,7 @@ ARG JDK_IMAGE=eclipse-temurin:25-jdk-noble@sha256:e1a6ad3d4280bd8c0e501c240b51c8
 ARG JRE_IMAGE=eclipse-temurin:25-jre-noble@sha256:22979b66470fe2b26bfe2716793388ddcc131cc6965772f1d0383c8154138fdd
 
 # 1) 빌드: bootJar만 만든다. 테스트·포맷 검사는 CI(be-ci)가 맡는다.
-FROM ${JDK_IMAGE} AS build
+FROM --platform=$BUILDPLATFORM ${JDK_IMAGE} AS build
 WORKDIR /workspace
 
 # 의존성 캐시가 소스 변경에 깨지지 않도록 Gradle 설정을 먼저 복사한다.
