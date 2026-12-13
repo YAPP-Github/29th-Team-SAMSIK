@@ -1,0 +1,40 @@
+{
+  "family": "samsik-be-dev",
+  "requiresCompatibilities": ["EC2"],
+  "networkMode": "bridge",
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/samsik-dev-ecs-task-exec",
+  "containerDefinitions": [
+    {
+      "name": "samsik-be",
+      "image": "${IMAGE}",
+      "essential": true,
+      "memory": 1536,
+      "portMappings": [
+        { "containerPort": 8080, "hostPort": 8080, "protocol": "tcp" }
+      ],
+      "environment": [
+        { "name": "SPRING_PROFILES_ACTIVE", "value": "dev,nodb" }
+      ],
+      "healthCheck": {
+        "command": ["CMD", "/app/healthcheck.sh"],
+        "interval": 15,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 60
+      },
+      "stopTimeout": 30,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/samsik-be-dev",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "be"
+        }
+      }
+    }
+  ]
+}
