@@ -94,7 +94,7 @@ curl localhost:8080/actuator/health
 | 포트 | `8080/tcp` (`SERVER_PORT`로 변경) |
 | 환경변수 | 위 표와 같다. `dev`·`prod`는 `DB_*`를 반드시 주입한다. 비밀값은 Parameter Store에서 주입한다 |
 | JVM 옵션 | 기본 `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError`. 바꿀 때는 이 변수를 덮어쓴다 |
-| 헬스체크 | `GET /actuator/health` → `200`, `status`가 `UP`. 상세 정보는 노출하지 않는다. ALB 대상 그룹은 이 경로가 아니라 `/actuator/health/liveness`를 쓴다 (아래 "운영") |
+| 헬스체크 | `GET /actuator/health` → `200`, `status`가 `UP`. 상세 정보는 노출하지 않는다. 컨테이너 헬스체크는 이 경로가 아니라 `/actuator/health/liveness`를 쓴다 (아래 "운영") |
 | 헬스체크 명령 | `["CMD", "/app/healthcheck.sh"]` (이미지에 curl이 없다) |
 | 종료 | SIGTERM을 받으면 graceful shutdown, 최대 20초. ECS `stopTimeout`은 30초 이상으로 둔다 |
 | 테스트 | 이미지 빌드는 테스트를 돌리지 않는다. 테스트는 CI가 맡는다 |
@@ -117,26 +117,25 @@ curl localhost:8080/actuator/health
 
 ## 운영
 
-"컨테이너" 절의 실행 계약(JVM 옵션, 종료 대기, `stopTimeout`)에 더해 ALB와 앱 설정이 지켜야 하는 값, 앱 설정은 `application.yaml`
+"컨테이너" 절의 실행 계약(JVM 옵션, 종료 대기, `stopTimeout`)에 더해 앞단 프록시(nginx)와 앱 설정이 지켜야 하는 값, 앱 설정은 `application.yaml`
 
 | 항목 | 값 | 이유 |
 |---|---|---|
-| ALB 대상 그룹 헬스체크 | `GET /actuator/health/liveness` | DB를 보지 않는 얕은 검사, DB 장애가 모든 태스크를 동시에 교체하지 않게 함 |
-| 컨테이너 헬스체크, 사람이 보는 상태 확인 | `GET /actuator/health` | 본문은 `status`와 `groups`만, `readiness`는 비공개 |
-| ALB 유휴 제한 시간 | 60초(기본) < Tomcat keep-alive 65초 | ALB가 먼저 끊어야 재사용 중인 연결에서 502가 나지 않음, ALB 값을 올리면 Tomcat(`server.tomcat.keep-alive-timeout`)도 올림 |
-| ALB 등록 해제 지연 | 약 30초 | 기본 300초는 배포를 지연, 종료 전 신규 요청 유입은 이 시간 동안 감소 |
-| 요청 헤더 상한 | Tomcat 16KB (`server.max-http-request-header-size`) | ALB 상한 16K와 동일, 초과는 JSON이 아닌 Tomcat HTML 400 |
-| JSON 본문 | 문서 약 1MB | 초과는 400 `VALIDATION_FAILED` |
-| 멀티파트 업로드 | 파일 1MB, 요청 10MB (Boot 기본값) | 업로드 API 도입 PR에서 `spring.servlet.multipart.*`를 명시 |
+| 컨테이너 헬스체크(`healthcheck.sh`) | `GET /actuator/health/liveness` | 앞단 헬스체크가 없어 이 검사가 태스크 교체의 유일한 기준, DB를 보면 DB 장애가 모든 태스크를 동시에 교체함. DB 없이 기동되지 않으면 Flyway 실패로 배포 실패 감지(Circuit Breaker)는 유지됨 |
+| 사람이 보는 상태 확인 | `GET /actuator/health` | 본문은 `status`와 `groups`만, `readiness`는 비공개 |
+| nginx upstream 유휴 시간 | `keepalive_timeout` 60초(기본) < Tomcat keep-alive 65초 | nginx가 먼저 끊어야 재사용 중인 연결에서 502가 나지 않음, nginx 값을 올리면 Tomcat(`server.tomcat.keep-alive-timeout`)도 올림 |
+| 요청 헤더 상한 | Tomcat 16KB (`server.max-http-request-header-size`) | nginx 기본 `large_client_header_buffers` 8k가 먼저 적용되어 초과는 JSON이 아닌 nginx HTML 400, Tomcat 값을 쓰려면 nginx를 16k로 맞춤 |
+| JSON 본문 | 문서 약 1MB | 초과는 400 `VALIDATION_FAILED`, nginx `client_max_body_size` 기본 1m와 같아 경계에서는 nginx HTML 413이 먼저 나올 수 있음 |
+| 멀티파트 업로드 | 파일 1MB, 요청 10MB (Boot 기본값) | 업로드 API 도입 PR에서 `spring.servlet.multipart.*`를 명시, nginx `client_max_body_size`도 10m 이상으로 맞춤(기본 1m는 그 전에 nginx HTML 413) |
 | DB 연결 획득 | 2초 (`hikari.connection-timeout`), 초과는 503 | DB 장애 시 요청이 쌓이지 않게 함 |
 | DB 연결, 소켓 | 연결 3초, 소켓 30초, TCP keep-alive | `DB_URL`이 아니라 `application.yaml`의 `data-source-properties`로 고정, 운영자의 누락 불가 |
 | 트랜잭션 | 기본 10초, 초과는 503 | 쿼리도 같은 시간에 취소 |
 | 로그 | `dev`, `prod`는 ECS JSON(stdout), `requestId` 필드 | CloudWatch Logs Insights에서 필드로 검색 |
-| 프록시 신뢰 | `X-Forwarded-*` 신뢰 | 컨테이너는 ALB 보안 그룹으로만 접근 가능해야 함 |
+| 프록시 신뢰 | `X-Forwarded-*` 신뢰 | nginx가 `proxy_set_header`로 `X-Forwarded-For/Proto/Host`를 직접 넣어야 하고(클라이언트 값은 덮어씀), 보안 그룹은 443(80)만 열고 8080은 닫아야 함 |
 
 ### 의도적으로 두지 않은 것
 
-- 접근 로그: 앱은 남기지 않음, ALB 접근 로그와 `X-Request-Id`로 상관 분석
+- 접근 로그: 앱은 남기지 않음, nginx 접근 로그와 `X-Request-Id`로 상관 분석
   - Micrometer 도입 때 재검토
 - DB 접속 보안: 코드 변경 없이 운영에서 결정
   - `DB_URL`에 `sslmode=verify-full`과 RDS CA 지정 권장 (pgjdbc 기본 `prefer`는 검증 안 함)
@@ -155,7 +154,7 @@ curl localhost:8080/actuator/health
   - 공통 형식이 아닌 응답: FE는 본문 파싱 실패를 항상 대비
     - CORS 거절: 403 평문 `Invalid CORS request`, 브라우저는 본문을 읽을 수 없고 fetch가 `TypeError`
     - 요청 줄이나 헤더 수신 중 시간 초과: Tomcat이 응답 없이 연결을 닫음, fetch가 `TypeError`
-    - ALB 등 앞단 인프라의 502, 503, 504: HTML 등 JSON이 아닌 본문
+    - nginx 등 앞단 인프라의 502, 503, 504: HTML 등 JSON이 아닌 본문
   - 서블릿 컨테이너(Tomcat)가 서블릿 호출 전에 거절한 요청(잘못된 퍼센트 인코딩, 과도한 URI와 헤더 등): Tomcat 자체 HTML 본문, JSON 기대 금지
     - 대상 목록은 [AGENTS.md](AGENTS.md)의 "보안"
     - `X-Request-Id` 부재, 본문 파싱 실패 시 상태 코드로만 처리

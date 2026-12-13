@@ -72,12 +72,12 @@ com.samsik/
     - `JacksonConfig`의 coercion 설정과 `spring.jackson.read.strict-duplicate-detection`
     - 허용 유지: `Double`과 `BigDecimal`의 정수 리터럴, `@JsonValue` enum, 오프셋 포함 ISO 시각, 빈 배열과 객체
     - 미차단: `Instant`, `Duration`, `URI`의 숫자 입력
-- 요청 본문 크기: ALB와 WAF는 JSON 본문 크기 제한 불가
+- 요청 본문 크기: 앞단(nginx `client_max_body_size`)과 WAF는 JSON 본문 크기 제한 불가
   - JSON 문서는 앱이 약 1MB(`spring.jackson.factory.constraints.read.max-document-length`)로 제한, 초과는 400 `VALIDATION_FAILED`
   - 큰 업로드는 multipart로 받고 `spring.servlet.multipart.max-file-size`, `max-request-size`를 업로드 API PR에서 명시
     - 지금은 Boot 기본값(파일 1MB, 요청 10MB), 초과는 413 `PAYLOAD_TOO_LARGE`
   - 폼 본문(`application/x-www-form-urlencoded`)은 받지 않는 API, 한도(2MB, 파라미터 1000개)를 넘기는 요청은 500
-    -> 스캐너가 만드는 요청이라 서버에서 처리하지 않고 ALB, WAF에서 차단
+    -> 스캐너가 만드는 요청이라 서버에서 처리하지 않고 nginx, WAF에서 차단
 - 목록 본문(`List<Item>`)은 최상위로 받지 않고 `@field:Valid val items: List<Item>`을 가진 래퍼 DTO로 수신
   - `List<@Valid Item>`은 원소가 검증되지 않고 조용히 통과
 - 호환성을 깨는 변경은 FE와 사전 합의 후 명세 수정
@@ -190,7 +190,7 @@ com.samsik/
   - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 환경(현재 `local`, `dev`)의 문서 경로 제외)
 - 공개 경로
   - `/actuator/health`: 컨테이너 헬스체크(`healthcheck.sh`)와 사람용 확인, 인증 없이 200 유지
-  - `GET /actuator/health/liveness`: ALB 대상 그룹 헬스체크, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
+  - `GET /actuator/health/liveness`: 컨테이너 헬스체크(`healthcheck.sh`) 권장 경로, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
   - 그 밖의 health 하위 경로(`readiness`, 끝 `/` 포함)와 actuator는 `denyAll`: 인증 없으면 401, 인증돼도 403
     - 이유: 인증 도입 뒤 노출 설정이 바뀌어도 로그인 사용자에게 `env`, `heapdump`가 열리지 않게 함
     - 공개 경로 추가는 정확한 경로와 메서드 단위, 테스트는 `SecurityChainTest`
@@ -233,9 +233,9 @@ com.samsik/
   - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
   - 노출 헤더: `X-Request-Id`
   - `dev`, `prod`에서 허용 origin이 비면 기동 시 WARN 1회 (CORS 비활성 안내)
-- ALB 뒤 동작: `server.request.header.forwarded.strategy=web-server`
+- 프록시(nginx) 뒤 동작: `server.request.header.forwarded.strategy=web-server`
   - 없으면 서버가 요청을 `http`로 보고 브라우저의 같은 출처 `Origin: https://...`를 CORS로 거절(403), HSTS도 미전송
-  - 전제: 컨테이너는 ALB 보안 그룹으로만 접근, `X-Forwarded-*`를 신뢰하는 구조
+  - 전제: 컨테이너는 nginx로만 접근(8080 비공개), nginx가 `X-Forwarded-*`를 직접 설정하는 구조
 - 서블릿 컨테이너(Tomcat) 수준 오류: 상세는 이 항목에만 기술
   - ERROR 디스패치(`sendError`로 시작)는 `/error`에서 원래 상태 유지
     - 본문은 공통 오류 형식, `ContainerErrorController`가 `Accept`와 무관하게 `application/problem+json` 응답
@@ -253,7 +253,7 @@ com.samsik/
     - Tomcat이 요청 줄이나 헤더 수신 중 시간 초과로 응답 없이 연결을 닫는 경우
     - 응답이 이미 커밋된 뒤의 오류
     - CORS 거절의 403 평문
-    - ALB 등 앞단 인프라가 만든 응답
+    - nginx 등 앞단 인프라가 만든 응답
 - `UserDetailsServiceAutoConfiguration` 제외: 기본 사용자 생성과 비밀번호 로그 방지
   -> 인증 방식 확정 시 재검토
 - 명세: 보안 스킴 미선언, 모든 API에 401과 403 부착
