@@ -15,7 +15,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: be-cd-dev
+  group: be-deploy-dev
   cancel-in-progress: false
 
 permissions:
