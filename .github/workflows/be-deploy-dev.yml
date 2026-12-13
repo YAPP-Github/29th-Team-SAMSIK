@@ -4,8 +4,9 @@
 #   3. Task Definition 등록: 템플릿에 digest 고정 이미지를 넣어 새 리비전을 등록한다
 #   4. Service 갱신: Service가 있으면 새 리비전으로 바꾸고, 없으면 만든다. 어느 쪽이든 배포 설정(Circuit Breaker 자동 롤백)을 함께 맞춘다
 #   5. 롤아웃 확인: 새 Task가 헬스체크를 통과해 rolloutState가 COMPLETED가 될 때까지 기다린다
-#      결과는 success(새 리비전 배포), rolled_back(이전 리비전으로 되돌아감), failed(되돌릴 리비전이 없거나 시간 초과, 수동 복구 필요)
-#      success가 아니면 워크플로를 실패시킨다
+#      결과는 success(새 리비전 배포), rolled_back(이전 리비전으로 되돌아감), failed(되돌릴 리비전 없음, 수동 복구 필요),
+#      timed_out(15분 안에 판정이 나지 않음, ECS에서 상태 확인 필요)
+#      success가 아니면 워크플로를 실패시키고, 알림에 사유를 함께 보낸다
 #   6. 알림: 결과를 디스코드로 보낸다
 # secrets: AWS_DEPLOY_ROLE_ARN     배포 Role ARN (GitHub OIDC)
 #          DISCORD_WEBHOOK_DEPLOY  배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
@@ -136,14 +137,22 @@ jobs:
             exit 0
           fi
 
-          if [ "$ROLLOUT" = "FAILED" ]; then
-            REASON=$(describe "$THIS.rolloutStateReason")
-          else
-            REASON="15분 안에 롤아웃이 끝나지 않음 ($ROLLOUT)"
-          fi
+          TIMED_OUT=false
+          case "$ROLLOUT" in
+            FAILED) REASON=$(describe "$THIS.rolloutStateReason") ;;
+            COMPLETED) REASON="롤아웃은 끝났지만 PRIMARY가 이번 리비전이 아님" ;;
+            *) TIMED_OUT=true; REASON="15분 안에 롤아웃이 끝나지 않음 (${ROLLOUT:-None})" ;;
+          esac
+          REASON=$(tr '\n' ' ' <<< "$REASON" | sed 's/ *$//')
+          echo "reason=$REASON" >> "$GITHUB_OUTPUT"
+
           if [ "$PRIMARY" != "$TASK_DEFINITION_ARN" ] && [ "$PRIMARY" != "None" ]; then
             echo "result=rolled_back" >> "$GITHUB_OUTPUT"
             echo "::error::새 리비전 배포 실패, 이전 리비전으로 롤백: ${PRIMARY##*/} ($REASON)"
+          elif [ "$TIMED_OUT" = true ]; then
+            # Circuit Breaker가 아직 판정 전일 수 있어 롤백 여부를 단정하지 않는다
+            echo "result=timed_out" >> "$GITHUB_OUTPUT"
+            echo "::error::롤아웃 판정 시간 초과. 배포가 진행 중이거나 롤백 중일 수 있어 ECS에서 상태 확인 필요 ($REASON)"
           else
             echo "result=failed" >> "$GITHUB_OUTPUT"
             echo "::error::새 리비전 배포 실패, 되돌릴 리비전 없음. 수동 복구 필요 ($REASON)"
@@ -158,6 +167,7 @@ jobs:
           RESULT: ${{ job.status }}
           ROLLOUT: ${{ steps.rollout.outputs.result }}
           PRIMARY: ${{ steps.rollout.outputs.primary }}
+          REASON: ${{ steps.rollout.outputs.reason }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           DIGEST: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
         run: |
@@ -174,8 +184,10 @@ jobs:
               case "$ROLLOUT" in
                 rolled_back) ICON="↩️ 롤백"; NOTE="이전 리비전 \`${PRIMARY##*/}\`로 되돌림" ;;
                 failed) ICON="❌ 실패"; NOTE="되돌릴 리비전 없음, 수동 복구 필요" ;;
+                timed_out) ICON="⏱️ 시간 초과"; NOTE="롤백 여부 미확인, ECS에서 배포 상태 확인 필요" ;;
                 *) ICON="❌ 실패" ;;
-              esac ;;
+              esac
+              if [ -n "$REASON" ]; then NOTE=$(printf '%s\n사유: %s' "$NOTE" "$REASON"); fi ;;
           esac
           TITLE="BE DEV 배포 $ICON · ${GITHUB_SHA:0:7}"
           MESSAGE=$(printf '**%s**\n브랜치 `%s` · 커밋 `%s`\n이미지 `%s`\n%s' \
