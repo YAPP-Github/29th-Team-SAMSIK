@@ -106,6 +106,34 @@ curl localhost:8080/actuator/health
 - `nodb`는 `application.yaml`의 `dev & nodb` 문서로 DB 자동 설정을 끈다. `dev`와 함께 켤 때만 적용되고 `prod,nodb`나 `nodb` 단독은 DB 없이 뜨지 않는다. JPA 엔티티나 리포지토리가 생기면 이 조합으로도 뜨지 않는다. DEV DB가 준비되면 이 문서를 지운다.
 - 베이스 이미지를 올릴 때는 `docker buildx imagetools inspect <이미지:태그>`로 digest를 확인해 Dockerfile의 태그와 digest를 함께 바꾼다.
 
+## 배포
+
+DEV는 ECS(EC2 `t4g` 1대)에 배포한다. Actions → **BE CD (DEV)** → Run workflow에서 브랜치를 골라 수동 실행한다.
+
+| 파일 | 역할 |
+|---|---|
+| `.github/workflows/be-deploy-dev.yml` | 빌드, ECR push, Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
+| `deploy/task-definition.dev.json` | Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}`을 채운다 |
+
+- 무중단 배포가 아니다. `hostPort` 8080 고정이라 기존 Task를 내린 뒤 새 Task를 띄운다.
+- 새 Task가 헬스체크를 계속 실패하면 Circuit Breaker가 이전 리비전으로 되돌리고 워크플로는 실패한다. 되돌릴 리비전이 없으면 수동 복구가 필요하다.
+- 같은 커밋을 다시 배포하면 빌드하지 않고 ECR의 기존 이미지를 쓴다.
+
+미리 있어야 하는 것
+
+- GitHub secret: `AWS_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
+- AWS: ECR `samsik-be-dev`(태그 immutable), ECS 클러스터 `samsik-dev`, 실행 Role `samsik-dev-ecs-task-exec`, 로그 그룹 `/ecs/samsik-be-dev`, EC2 보안 그룹의 8080 인바운드
+- ECS Service `samsik-be-dev`는 없으면 첫 배포 때 만든다
+
+바꿀 때
+
+- 프로파일·환경변수: Task Definition의 `environment`. 지금은 `dev,nodb`. DEV DB가 생기면 `dev`로 바꾸고 `DB_*`는 `secrets`(Parameter Store)로 넣는다
+- EC2에서 받는 포트: `hostPort`만 바꾸고 보안 그룹을 맞춘다. 컨테이너 포트는 8080 그대로 둔다
+- 메모리: `memory`(MiB). JVM 힙은 그 75%
+- 리전·리소스 이름: 워크플로의 `env`
+
+실패하면 워크플로 로그의 에러 메시지, ECS 콘솔의 중지된 Task 사유, CloudWatch `/ecs/samsik-be-dev` 로그 순으로 본다.
+
 ## 검증
 
 ```bash
