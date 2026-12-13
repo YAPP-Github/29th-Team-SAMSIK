@@ -1,0 +1,52 @@
+name: FE Deploy Dev
+
+on:
+  push:
+    branches: [int]
+    paths:
+      - 'fe/**'
+      - '.github/workflows/fe-deploy-dev.yml'
+
+concurrency:
+  group: fe-deploy-dev-int
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: fe
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+        with:
+          working_directory: fe
+          cache: true
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and check static export
+        run: |
+          pnpm build
+          test -s out/index.html
+          test -s out/404.html
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: arn:aws:iam::733515672659:role/samsik-fe-dev-deploy
+
+      - name: Sync development bucket
+        run: aws s3 sync out s3://samsik-fe-dev-733515672659 --delete --exclude '.DS_Store' --exclude '*/.DS_Store'
+
+      - name: Invalidate CloudFront cache
+        run: aws cloudfront create-invalidation --distribution-id E2XX3JPER666OG --paths '/*'
