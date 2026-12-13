@@ -419,7 +419,7 @@ DEV는 ECS(EC2 `t4g` 1대)에 배포한다. Actions → **BE Deploy Dev** → Ru
 
 미리 있어야 하는 것
 
-- GitHub secret: `AWS_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
+- GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
 - AWS: ECR `samsik-be-dev`(태그 immutable), ECS 클러스터 `samsik-dev`, 실행 Role `samsik-dev-ecs-task-exec`, 로그 그룹 `/ecs/samsik-be-dev`, EC2 보안 그룹의 8080 인바운드
 - ECS Service `samsik-be-dev`는 없으면 첫 배포 때 만든다
 

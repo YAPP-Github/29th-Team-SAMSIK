@@ -1,0 +1,100 @@
+# ECR 이미지 준비: 같은 태그 이미지가 ECR에 있으면 그 digest를 쓰고, 없으면 arm64로 빌드해 검사한 뒤 push한다.
+# ECR 저장소는 태그 덮어쓰기 금지(immutable)라 같은 태그를 다시 push하지 않고 기존 이미지를 재사용한다.
+# 앞에서 AWS 인증과 ECR 로그인이 끝나 있어야 한다.
+name: ECR image
+description: 태그로 ECR 이미지를 찾고, 없으면 빌드·검사·push해서 digest를 돌려준다
+
+inputs:
+  registry:
+    description: ECR 레지스트리 주소 (amazon-ecr-login의 registry 출력)
+    required: true
+  repository:
+    description: ECR 저장소 이름
+    required: true
+  tag:
+    description: 이미지 태그. 내용이 같으면 같은 값이어야 재사용된다 (커밋 SHA, 폴더 tree 해시)
+    required: true
+  context:
+    description: 빌드 컨텍스트 경로
+    required: true
+  cache-scope:
+    description: GitHub Actions 빌드 캐시 범위. 비우면 캐시를 쓰지 않는다
+    default: ""
+  test-command:
+    description: push 전에 실행할 검사 명령. 빌드한 이미지 이름을 첫 인자로 받는다. 비우면 검사하지 않는다
+    default: ""
+
+outputs:
+  image:
+    description: digest로 고정한 이미지 주소 (registry/repository@sha256:...)
+    value: ${{ inputs.registry }}/${{ inputs.repository }}@${{ steps.result.outputs.digest }}
+  built:
+    description: 이번 실행에서 새로 빌드했으면 true
+    value: ${{ steps.existing.outputs.digest == '' }}
+
+runs:
+  using: composite
+  steps:
+    - name: Find existing image
+      id: existing
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        TAG: ${{ inputs.tag }}
+      run: |
+        set -euo pipefail
+        DIGEST=$(aws ecr describe-images --repository-name "$REPOSITORY" \
+          --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)
+        if [[ "$DIGEST" == sha256:* ]]; then
+          echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+          echo "기존 이미지 사용: $REPOSITORY:$TAG ($DIGEST)"
+        fi
+
+    - if: steps.existing.outputs.digest == ''
+      uses: docker/setup-buildx-action@v4
+
+    # 검사를 위해 먼저 로컬로 불러오고(load), 검사를 통과한 뒤에 push한다
+    - name: Build image
+      if: steps.existing.outputs.digest == ''
+      uses: docker/build-push-action@v7
+      with:
+        context: ${{ inputs.context }}
+        platforms: linux/arm64
+        load: true
+        push: false
+        provenance: false
+        tags: ${{ inputs.registry }}/${{ inputs.repository }}:${{ inputs.tag }}
+        cache-from: ${{ inputs.cache-scope != '' && format('type=gha,scope={0}', inputs.cache-scope) || '' }}
+        cache-to: ${{ inputs.cache-scope != '' && format('type=gha,scope={0},mode=max', inputs.cache-scope) || '' }}
+
+    - name: Test image
+      if: steps.existing.outputs.digest == '' && inputs.test-command != ''
+      shell: bash
+      env:
+        TEST_COMMAND: ${{ inputs.test-command }}
+        IMAGE: ${{ inputs.registry }}/${{ inputs.repository }}:${{ inputs.tag }}
+      run: $TEST_COMMAND "$IMAGE"
+
+    - name: Push image
+      if: steps.existing.outputs.digest == ''
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.registry }}/${{ inputs.repository }}:${{ inputs.tag }}
+      run: docker push "$IMAGE"
+
+    - name: Resolve digest
+      id: result
+      shell: bash
+      env:
+        REPOSITORY: ${{ inputs.repository }}
+        TAG: ${{ inputs.tag }}
+        EXISTING: ${{ steps.existing.outputs.digest }}
+      run: |
+        set -euo pipefail
+        DIGEST="$EXISTING"
+        if [ -z "$DIGEST" ]; then
+          DIGEST=$(aws ecr describe-images --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$TAG" --query 'imageDetails[0].imageDigest' --output text)
+        fi
+        echo "digest=$DIGEST" >> "$GITHUB_OUTPUT"
+        echo "이미지: $REPOSITORY@$DIGEST"
