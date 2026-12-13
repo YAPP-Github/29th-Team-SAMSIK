@@ -6,5 +6,8 @@
 /fe/     @hin6150 @swallowedB
 /be/     @geonjunk @Neo1228
 
+# be/spec/openapi.yaml은 FE가 쓰는 API 계약이라 FE도 리뷰한다. /be/ 뒤에 있어야 적용된다
+/be/spec/ @hin6150 @swallowedB @geonjunk @Neo1228
+
 # 명세: FE 1명 이상 + BE 1명 이상 승인이 팀 약속 (강제하지 않음, 디스코드가 합의 완료를 알림)
 /spec/   @hin6150 @swallowedB @geonjunk @Neo1228
