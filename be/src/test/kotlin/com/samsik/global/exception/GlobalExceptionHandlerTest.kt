@@ -5,7 +5,10 @@ import com.samsik.fixture.ExampleErrorCode
 import com.samsik.fixture.FixtureSecurityConfig
 import com.samsik.global.web.JacksonConfig
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
 import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
@@ -16,7 +19,10 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multi
 import tools.jackson.databind.json.JsonMapper
 import java.util.Locale
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
+@ExtendWith(OutputCaptureExtension::class)
 @WebMvcTest(ExampleController::class)
 @Import(FixtureSecurityConfig::class, JacksonConfig::class)
 class GlobalExceptionHandlerTest(
@@ -74,6 +80,17 @@ class GlobalExceptionHandlerTest(
                 jsonPath("$.code") { value("VALIDATION_FAILED") }
                 jsonPath("$.fieldErrors") { isEmpty() }
             }
+    }
+
+    @Test
+    fun `1MB를 넘는 JSON 문서는 400이고 그 이하는 처리한다`() {
+        listOf(900_000 to 200, 1_100_000 to 400).forEach { (size, expected) ->
+            mockMvc
+                .post("/examples") {
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"name":"${"a".repeat(size)}"}"""
+                }.andExpect { status { isEqualTo(expected) } }
+        }
     }
 
     @Test
@@ -535,6 +552,8 @@ class GlobalExceptionHandlerTest(
                 "resource" to (503 to "SERVICE_UNAVAILABLE"),
                 "timeout" to (503 to "SERVICE_UNAVAILABLE"),
                 "transient" to (503 to "SERVICE_UNAVAILABLE"),
+                "tx-create" to (503 to "SERVICE_UNAVAILABLE"),
+                "tx-timeout" to (503 to "SERVICE_UNAVAILABLE"),
             )
         cases.forEach { (kind, expected) ->
             val body =
@@ -548,6 +567,34 @@ class GlobalExceptionHandlerTest(
                     .contentAsString
             check(!body.contains("secret")) { body }
         }
+    }
+
+    @Test
+    fun `일시 장애 WARN 로그에 가장 구체적인 원인 메시지가 담기고 스택은 없다`(output: CapturedOutput) {
+        mockMvc
+            .get("/examples/fail") {
+                param("kind", "tx-create")
+            }.andExpect { status { isServiceUnavailable() } }
+        val line = output.all.lines().first { "데이터 접근 일시 장애" in it }
+        assertTrue(
+            "CannotCreateTransactionException" in line && "pool exhausted detail" in line,
+            line,
+        )
+        assertFalse(output.all.contains("\tat "), output.all)
+    }
+
+    @Test
+    fun `프레임워크가 만든 5xx는 스택과 함께 ERROR로 한 번만 기록하고 응답은 일반 문구다`(output: CapturedOutput) {
+        mockMvc.get("/examples/fail") { param("kind", "not-writable") }.andExpect {
+            status { isInternalServerError() }
+            jsonPath("$.code") { value("INTERNAL_SERVER_ERROR") }
+        }
+        mockMvc.get("/examples/no-path-variable").andExpect { status { isInternalServerError() } }
+        val errors = output.all.lines().filter { "ERROR" in it && "프레임워크 오류 500" in it }
+        assertEquals(2, errors.size, output.all)
+        assertTrue("HttpMessageNotWritableException" in output.all)
+        assertTrue("MissingPathVariableException" in output.all)
+        assertFalse("예상하지 못한 오류" in output.all, output.all)
     }
 
     @Test

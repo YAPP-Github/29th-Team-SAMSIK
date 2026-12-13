@@ -3,6 +3,7 @@ package com.samsik.global.exception
 import jakarta.validation.ConstraintViolation
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
+import org.springframework.core.NestedExceptionUtils
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
@@ -18,6 +19,8 @@ import org.springframework.http.ResponseEntity
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.security.access.AccessDeniedException
 import org.springframework.security.core.AuthenticationException
+import org.springframework.transaction.CannotCreateTransactionException
+import org.springframework.transaction.TransactionTimedOutException
 import org.springframework.validation.FieldError
 import org.springframework.validation.method.ParameterErrors
 import org.springframework.web.bind.MethodArgumentNotValidException
@@ -96,12 +99,19 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         DataAccessResourceFailureException::class,
         QueryTimeoutException::class,
         TransientDataAccessResourceException::class,
+        CannotCreateTransactionException::class,
+        TransactionTimedOutException::class,
     )
     fun handleDataAccessUnavailable(
         ex: Exception,
         request: WebRequest,
     ): ResponseEntity<Any> {
-        log.warn("데이터 접근 일시 장애: {} {}", ex.javaClass.simpleName, request.getDescription(false))
+        log.warn(
+            "데이터 접근 일시 장애: {} {} {}",
+            ex.javaClass.simpleName,
+            request.getDescription(false),
+            NestedExceptionUtils.getMostSpecificCause(ex).message,
+        )
         return problem(ex, CommonErrorCode.SERVICE_UNAVAILABLE, request = request)
     }
 
@@ -167,8 +177,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
                         listOfNotNull(container)
                     } else {
                         listOfNotNull(
-                            result.methodParameter.parameterName
-                                ?: "arg${result.methodParameter.parameterIndex}",
+                            result.methodParameter.parameterName,
                             container,
                         )
                     }
@@ -257,6 +266,9 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         val response = super.handleExceptionInternal(ex, body, headers, statusCode, request)
         if (response?.body !is ProblemDetail) return response
         val status = statusCode.value()
+        if (statusCode.is5xxServerError) {
+            log.error("프레임워크 오류 {}: {}", status, request.getDescription(false), ex)
+        }
         val sanitized =
             ProblemDetail.forStatusAndDetail(statusCode, frameworkDetail(status)).also {
                 it.setProperty("code", frameworkCode(status))

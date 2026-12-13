@@ -11,7 +11,8 @@ import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.head
 import org.springframework.test.web.servlet.post
 
-@SpringBootTest(properties = ["spring.profiles.active=dev"])
+// 로깅 시스템은 JVM 전역이라 구조화 로그가 켜지면 로그 줄을 검증하는 다른 테스트가 깨진다
+@SpringBootTest(properties = ["spring.profiles.active=dev", "logging.structured.format.console="])
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration::class)
 class OpenApiDevProfileTest(
@@ -31,6 +32,13 @@ class OpenApiDevProfileTest(
         mockMvc.get("/swagger-ui.html").andExpect {
             status { isFound() }
             header { string("Location", "/swagger-ui/index.html") }
+        }
+    }
+
+    @Test
+    fun `Swagger UI 응답의 CSP는 프레임 삽입만 막고 스크립트와 스타일은 제한하지 않는다`() {
+        mockMvc.get("/swagger-ui/index.html").andExpect {
+            header { string("Content-Security-Policy", "frame-ancestors 'none'") }
         }
     }
 

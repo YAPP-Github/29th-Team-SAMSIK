@@ -9,7 +9,8 @@ import org.springframework.context.annotation.Import
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 
-@SpringBootTest(properties = ["spring.profiles.active=prod"])
+// 로깅 시스템은 JVM 전역이라 구조화 로그가 켜지면 로그 줄을 검증하는 다른 테스트가 깨진다
+@SpringBootTest(properties = ["spring.profiles.active=prod", "logging.structured.format.console="])
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration::class)
 class OpenApiProdProfileTest(

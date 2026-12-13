@@ -26,10 +26,14 @@ import org.springframework.http.HttpStatus
 import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
+import org.springframework.http.converter.HttpMessageNotWritableException
 import org.springframework.security.access.prepost.PreAuthorize
+import org.springframework.transaction.CannotCreateTransactionException
+import org.springframework.transaction.TransactionTimedOutException
 import org.springframework.web.ErrorResponseException
 import org.springframework.web.bind.annotation.CookieValue
 import org.springframework.web.bind.annotation.GetMapping
+import org.springframework.web.bind.annotation.PathVariable
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -170,6 +174,18 @@ class ExampleController {
                 TransientDataAccessResourceException("transient secret")
             }
 
+            "tx-create" -> {
+                CannotCreateTransactionException("tx secret", SQLException("pool exhausted detail"))
+            }
+
+            "tx-timeout" -> {
+                TransactionTimedOutException("tx timeout secret")
+            }
+
+            "not-writable" -> {
+                HttpMessageNotWritableException("writer secret")
+            }
+
             "error-response" -> {
                 ErrorResponseException(
                     HttpStatusCode.valueOf(418),
@@ -305,6 +321,11 @@ class ExampleController {
             "could not execute statement",
             SQLException("null value in column secret_column", "23502"),
         )
+
+    @GetMapping("/examples/no-path-variable")
+    fun noPathVariable(
+        @PathVariable id: Long,
+    ) = ExampleResponse("$id")
 
     @GetMapping("/examples/boom")
     fun boom(): ExampleResponse =

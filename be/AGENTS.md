@@ -72,8 +72,10 @@ com.samsik/
     - `JacksonConfig`의 coercion 설정과 `spring.jackson.read.strict-duplicate-detection`
     - 허용 유지: `Double`과 `BigDecimal`의 정수 리터럴, `@JsonValue` enum, 오프셋 포함 ISO 시각, 빈 배열과 객체
     - 미차단: `Instant`, `Duration`, `URI`의 숫자 입력
-- 요청 본문 크기: JSON은 서버 제한 미적용
-  -> ALB, WAF에서 제한
+- 요청 본문 크기: ALB와 WAF는 JSON 본문 크기 제한 불가
+  - JSON 문서는 앱이 약 1MB(`spring.jackson.factory.constraints.read.max-document-length`)로 제한, 초과는 400 `VALIDATION_FAILED`
+  - 큰 업로드는 multipart로 받고 `spring.servlet.multipart.max-file-size`, `max-request-size`를 업로드 API PR에서 명시
+    - 지금은 Boot 기본값(파일 1MB, 요청 10MB), 초과는 413 `PAYLOAD_TOO_LARGE`
   - 폼 본문(`application/x-www-form-urlencoded`)은 받지 않는 API, 한도(2MB, 파라미터 1000개)를 넘기는 요청은 500
     -> 스캐너가 만드는 요청이라 서버에서 처리하지 않고 ALB, WAF에서 차단
 - 목록 본문(`List<Item>`)은 최상위로 받지 않고 `@field:Valid val items: List<Item>`을 가진 래퍼 DTO로 수신
@@ -155,9 +157,11 @@ com.samsik/
   - 요청 처리 밖에서 직접 호출한 `Validator`는 JVM 기본 로케일 사용
 - 데이터 접근 예외
   - 낙관적 락 충돌, 비관적 락 실패(락 대기 초과, 교착): 409 `DATA_CONFLICT`, WARN 로그
-  - DB 연결 실패, 쿼리 시간 초과, 일시적 자원 오류: 503 `SERVICE_UNAVAILABLE`, WARN 로그
+  - DB 연결 실패와 풀 고갈, 쿼리와 트랜잭션 시간 초과, 일시적 자원 오류: 503 `SERVICE_UNAVAILABLE`, WARN 로그(가장 구체적인 원인 메시지 포함, 스택 없음)
   - FK, NOT NULL, 길이 제약 위반은 500, 업무 코드가 사전 검증
 - 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
+  - 프레임워크가 만든 5xx(`HttpMessageNotWritableException` 등)도 스택과 함께 ERROR 로그
+  - `BusinessException`은 스택 트레이스를 수집하지 않음, 5xx `ErrorCode`로 던질 때는 원인 파악용 로그 별도 기록
   - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
 - 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
   - `*Request`, `*Query`의 `@Pattern`과 상한 없는 `@Size`는 `message` 필수 (기본 메시지가 정규식과 `2147483647`을 노출)
@@ -185,10 +189,11 @@ com.samsik/
   - 공개 경로 추가는 경로 단위로 명시, 이유를 PR에 기재 (수정 위치와 테스트는 "첫 도메인 추가 순서")
   - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 환경(현재 `local`, `dev`)의 문서 경로 제외)
 - 공개 경로
-  - `/actuator/health`: 컨테이너 헬스체크와 ALB가 의존, 인증 없이 200 유지
-  - health 하위 경로와 그 밖의 actuator는 `denyAll`: 인증 없으면 401, 인증돼도 403
+  - `/actuator/health`: 컨테이너 헬스체크(`healthcheck.sh`)와 사람용 확인, 인증 없이 200 유지
+  - `GET /actuator/health/liveness`: ALB 대상 그룹 헬스체크, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
+  - 그 밖의 health 하위 경로(`readiness`, 끝 `/` 포함)와 actuator는 `denyAll`: 인증 없으면 401, 인증돼도 403
     - 이유: 인증 도입 뒤 노출 설정이 바뀌어도 로그인 사용자에게 `env`, `heapdump`가 열리지 않게 함
-    - liveness와 readiness 그룹 도입 시 해당 경로만 추가
+    - 공개 경로 추가는 정확한 경로와 메서드 단위, 테스트는 `SecurityChainTest`
   - 명세와 Swagger UI: `springdoc.api-docs.enabled`, `springdoc.swagger-ui.enabled`가 켜진 환경에서만 GET, HEAD 허용
     - 프로파일 이름으로 분기 금지, 새 프로파일은 닫힌 채 시작
     - `prod`는 `application-prod.yaml`에서 `false`로 고정, 켜면 기동 실패
@@ -201,6 +206,8 @@ com.samsik/
 - 메서드 보안: `SecurityConfig`의 `@EnableMethodSecurity`로 활성, `@PreAuthorize` 사용 가능
   - 테스트 전용 설정에서 켜기 금지: 운영에서 조용히 무시되는 결함이 테스트에 가려짐
 - 상태 비저장: 세션, form login, HTTP Basic, logout, 요청 캐시 미사용
+- 응답 보안 헤더: Spring Security 기본(`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Cache-Control`)에 `Referrer-Policy: no-referrer`, `Content-Security-Policy: frame-ancestors 'none'` 추가
+  - CSP는 프레임 삽입만 제한해 Swagger UI 동작에 영향 없음, `script-src` 등 지시어를 추가하면 문서 경로 확인
 - CSRF 비활성
   - 이유: 쿠키 등 브라우저가 자동 전송하는 인증 수단이 없음, 토큰은 FE가 헤더에 직접 지정
   - 위험해지는 변경: 쿠키를 읽는 POST(`/auth/refresh`, `/auth/logout` 등)나 쿠키로 전달하는 액세스 토큰
@@ -226,7 +233,7 @@ com.samsik/
   - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
   - 노출 헤더: `X-Request-Id`
   - `dev`, `prod`에서 허용 origin이 비면 기동 시 WARN 1회 (CORS 비활성 안내)
-- ALB 뒤 동작: `server.forward-headers-strategy=native`
+- ALB 뒤 동작: `server.request.header.forwarded.strategy=web-server`
   - 없으면 서버가 요청을 `http`로 보고 브라우저의 같은 출처 `Origin: https://...`를 CORS로 거절(403), HSTS도 미전송
   - 전제: 컨테이너는 ALB 보안 그룹으로만 접근, `X-Forwarded-*`를 신뢰하는 구조
 - 서블릿 컨테이너(Tomcat) 수준 오류: 상세는 이 항목에만 기술
@@ -260,9 +267,12 @@ com.samsik/
 - 수신 헤더는 `[A-Za-z0-9._-]{8,64}`일 때만 수용, 그 밖(CRLF, 과도한 길이, 비ASCII)은 버리고 UUID 생성
   - 브라우저 FE는 CORS 허용 헤더에 없어 보낼 수 없음, 게이트웨이와 서버 간 호출용
 - 응답 헤더 `X-Request-Id`, MDC `requestId`, 종료 시 MDC 제거
-- 콘솔 로그 패턴: `logging.pattern.correlation`으로 `[<요청 ID>]` 출력, 요청 밖 로그는 `[]`
-  - 비동기 실행기 스레드는 `TaskDecorator`를 추가하기 전까지 MDC를 잃어 `[]`
-  - Tomcat 단계 로그 줄도 `[]`
+- 로그의 요청 ID
+  - `dev`, `prod`: ECS JSON 한 줄(`logging.structured.format.console=ecs`), MDC가 `requestId` 필드로 출력
+  - `local`과 테스트: 텍스트 패턴, `logging.pattern.correlation`으로 `[<요청 ID>]` 출력, 요청 밖 로그는 `[]`
+  - 로깅 시스템은 JVM 전역, 프로파일 테스트는 `logging.structured.format.console=`로 끄지 않으면 로그 줄을 검증하는 다른 테스트가 깨짐
+  - 비동기 실행기 스레드는 `TaskDecorator`를 추가하기 전까지 MDC 소실 (텍스트 `[]`, JSON은 필드 부재)
+  - Tomcat 단계 로그 줄도 요청 ID 부재
   - Micrometer Tracing 도입 시 `traceId`를 단일 ID로 통합하고 `logging.pattern.correlation` 재검토
 - 401, 403, CORS preflight, ERROR 디스패치 응답에도 포함
   - Tomcat 단계 거절은 제외 (필터 이전)
@@ -409,6 +419,11 @@ data class MemberListQuery(
   - 시각: `timestamptz`, Entity는 `Instant`
   - 이름: Entity camelCase와 컬럼 snake_case는 Spring Boot 기본 전략이 자동 매핑 (`createdAt`과 `created_at`)
 - 접속 정보는 환경변수로 주입, 저장소에 비밀값 미포함
+- 쿼리와 트랜잭션 기본 제한 10초(`spring.transaction.default-timeout`), 초과는 503
+  - 더 오래 걸리는 작업은 `@Transactional(timeout = ...)`로 명시
+  - 연결 옵션(`connectTimeout` 등)은 `DB_URL`이 아니라 `application.yaml`의 `data-source-properties`에 둠
+  - `logServerErrorDetail=false`로 제약 위반 로그에 컬럼 값 미포함, 끄지 않기
+- 마이그레이션 파일명이 규칙에 어긋나거나 `db/migration`이 없으면 기동 실패
 
 ## 테스트
 

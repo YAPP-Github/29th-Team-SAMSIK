@@ -7,6 +7,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.webmvc.error.ErrorController
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc
 import org.springframework.context.annotation.Import
+import org.springframework.core.DefaultParameterNameDiscoverer
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RequestMethod
@@ -32,6 +33,24 @@ class ControllerConventionTest(
                     .startsWith("com.samsik") &&
                     !ErrorController::class.java.isAssignableFrom(it.value.beanType)
             }
+
+    @Test
+    fun `핸들러 파라미터 이름은 항상 해석되어 검증 오류 경로에 쓸 수 있다`() {
+        val discoverer = DefaultParameterNameDiscoverer()
+        val violations =
+            handlers.flatMap { (_, handler) ->
+                handler.methodParameters
+                    .onEach { it.initParameterNameDiscovery(discoverer) }
+                    .filter { it.parameterName == null }
+                    .map {
+                        "${handler.beanType.simpleName}.${handler.method.name}#${it.parameterIndex}"
+                    }
+            }
+        assertTrue(
+            violations.isEmpty(),
+            "파라미터 이름이 해석되지 않습니다(kotlin-reflect, -parameters 확인): $violations",
+        )
+    }
 
     @Test
     fun `HTTP 메서드는 GET과 POST만 쓴다`() {

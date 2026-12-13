@@ -58,13 +58,46 @@ class SecurityChainTest(
     }
 
     @Test
+    fun `liveness는 GET만 인증 없이 200이고 본문에 상세가 없다`() {
+        mockMvc.get("/actuator/health/liveness").andExpect {
+            status { isOk() }
+            jsonPath("$.status") { value("UP") }
+            jsonPath("$.components") { doesNotExist() }
+        }
+        unauthorized(
+            mockMvc.head("/actuator/health/liveness").andReturn().response,
+            "/actuator/health/liveness",
+        )
+        unauthorized(
+            mockMvc.post("/actuator/health/liveness").andReturn().response,
+            "/actuator/health/liveness",
+        )
+    }
+
+    @Test
+    fun `응답에 보안 헤더가 붙는다`() {
+        listOf("/actuator/health", "/nope").forEach { path ->
+            val response = get(path)
+            assertEquals("nosniff", response.getHeader("X-Content-Type-Options"), path)
+            assertEquals("DENY", response.getHeader("X-Frame-Options"), path)
+            assertEquals("no-referrer", response.getHeader("Referrer-Policy"), path)
+            assertEquals(
+                "frame-ancestors 'none'",
+                response.getHeader("Content-Security-Policy"),
+                path,
+            )
+        }
+    }
+
+    @Test
     fun `health 이외의 actuator 경로는 인증이 없으면 401이고 인증이 있어도 403이다`() {
         listOf(
             "/actuator",
             "/actuator/env",
             "/actuator/info",
             "/actuator/beans",
-            "/actuator/health/liveness",
+            "/actuator/health/readiness",
+            "/actuator/health/liveness/",
             "/actuator/health/",
         ).forEach { path ->
             unauthorized(get(path), path)

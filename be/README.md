@@ -55,24 +55,27 @@ curl localhost:8080/actuator/health
 - `local` 외 프로파일(`dev`, `prod`)은 `.env` 미로드, 환경변수로 주입
 - `compose.yaml`의 DB 이름 `samsik`, `DB_URL`의 DB 이름과 동일하게 지정
 - 호스트 포트 충돌 시 `DB_PORT=15432 docker compose up -d`로 변경, `DB_URL` 포트도 동일하게 변경
+- DB 포트는 `127.0.0.1`에만 공개, 같은 네트워크의 다른 PC에서 접속 불가
 
 ## 환경변수
 
 | 이름 | 설명 | 기본값 |
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `local`, `dev`, `prod` (DEV를 DB 없이 띄울 때 `dev,nodb`) | 미설정 |
-| `DB_URL` | JDBC URL | 미설정 |
+| `DB_URL` | JDBC URL, 연결 옵션 제외 (아래 "운영") | 미설정 |
 | `DB_USERNAME` | DB 사용자 | 미설정 |
 | `DB_PASSWORD` | DB 비밀번호 | 미설정 |
-| `SERVER_PORT` | 서버 포트 | `8080` |
-| `DB_PORT` | `compose.yaml`의 호스트 포트 | `5432` |
 | `CORS_ALLOWED_ORIGINS` | 허용할 FE origin, 쉼표 구분 (예: `https://app.example.com`) | `local`은 `http://localhost:3000`, 그 밖은 빈 값 |
+| `SERVER_PORT` | 서버 포트 (Spring Boot 기본 바인딩) | `8080` |
+| `JAVA_TOOL_OPTIONS` | JVM 옵션, 바꿀 때만 지정 (아래 "컨테이너") | 이미지 기본값 |
+| `DB_PORT` | `compose.yaml`의 호스트 포트 (로컬 전용) | `5432` |
 
 - 모든 프로파일에서 `DB_*` 기본값 미설정
   -> 미주입 시 기동 실패
   - 예외: `dev,nodb` 조합
 - `CORS_ALLOWED_ORIGINS`: 정확한 origin만 허용 (`scheme://host[:port]`, 소문자, 끝 `/` 없음)
   - `*`, 패턴, 경로가 있으면 기동 실패, 빈 값은 CORS 비활성(브라우저 호출 불가)
+  - 끝 쉼표(`https://a.example.com,`)나 빈 항목도 기동 실패, 잘못된 값이 조용히 무시되지 않게 하려는 의도
   - `dev`, `prod`는 FE 배포 origin을 주입해야 브라우저에서 호출 가능
   - `dev`, `prod`에서 값이 비면 기동 로그에 WARN 1회
 
@@ -91,7 +94,7 @@ curl localhost:8080/actuator/health
 | 포트 | `8080/tcp` (`SERVER_PORT`로 변경) |
 | 환경변수 | 위 표와 같다. `dev`·`prod`는 `DB_*`를 반드시 주입한다. 비밀값은 Parameter Store에서 주입한다 |
 | JVM 옵션 | 기본 `JAVA_TOOL_OPTIONS=-XX:MaxRAMPercentage=75.0 -XX:+ExitOnOutOfMemoryError`. 바꿀 때는 이 변수를 덮어쓴다 |
-| 헬스체크 | `GET /actuator/health` → `200`, `{"status":"UP"}`. 상세 정보는 노출하지 않는다 |
+| 헬스체크 | `GET /actuator/health` → `200`, `status`가 `UP`. 상세 정보는 노출하지 않는다. ALB 대상 그룹은 이 경로가 아니라 `/actuator/health/liveness`를 쓴다 (아래 "운영") |
 | 헬스체크 명령 | `["CMD", "/app/healthcheck.sh"]` (이미지에 curl이 없다) |
 | 종료 | SIGTERM을 받으면 graceful shutdown, 최대 20초. ECS `stopTimeout`은 30초 이상으로 둔다 |
 | 테스트 | 이미지 빌드는 테스트를 돌리지 않는다. 테스트는 CI가 맡는다 |
@@ -111,6 +114,35 @@ curl localhost:8080/actuator/health
 
 - `nodb`는 `application.yaml`의 `dev & nodb` 문서로 DB 자동 설정을 끈다. `dev`와 함께 켤 때만 적용되고 `prod,nodb`나 `nodb` 단독은 DB 없이 뜨지 않는다. JPA 엔티티나 리포지토리가 생기면 이 조합으로도 뜨지 않는다. DEV DB가 준비되면 이 문서를 지운다.
 - 베이스 이미지를 올릴 때는 `docker buildx imagetools inspect <이미지:태그>`로 digest를 확인해 Dockerfile의 태그와 digest를 함께 바꾼다.
+
+## 운영
+
+"컨테이너" 절의 실행 계약(JVM 옵션, 종료 대기, `stopTimeout`)에 더해 ALB와 앱 설정이 지켜야 하는 값, 앱 설정은 `application.yaml`
+
+| 항목 | 값 | 이유 |
+|---|---|---|
+| ALB 대상 그룹 헬스체크 | `GET /actuator/health/liveness` | DB를 보지 않는 얕은 검사, DB 장애가 모든 태스크를 동시에 교체하지 않게 함 |
+| 컨테이너 헬스체크, 사람이 보는 상태 확인 | `GET /actuator/health` | 본문은 `status`와 `groups`만, `readiness`는 비공개 |
+| ALB 유휴 제한 시간 | 60초(기본) < Tomcat keep-alive 65초 | ALB가 먼저 끊어야 재사용 중인 연결에서 502가 나지 않음, ALB 값을 올리면 Tomcat(`server.tomcat.keep-alive-timeout`)도 올림 |
+| ALB 등록 해제 지연 | 약 30초 | 기본 300초는 배포를 지연, 종료 전 신규 요청 유입은 이 시간 동안 감소 |
+| 요청 헤더 상한 | Tomcat 16KB (`server.max-http-request-header-size`) | ALB 상한 16K와 동일, 초과는 JSON이 아닌 Tomcat HTML 400 |
+| JSON 본문 | 문서 약 1MB | 초과는 400 `VALIDATION_FAILED` |
+| 멀티파트 업로드 | 파일 1MB, 요청 10MB (Boot 기본값) | 업로드 API 도입 PR에서 `spring.servlet.multipart.*`를 명시 |
+| DB 연결 획득 | 2초 (`hikari.connection-timeout`), 초과는 503 | DB 장애 시 요청이 쌓이지 않게 함 |
+| DB 연결, 소켓 | 연결 3초, 소켓 30초, TCP keep-alive | `DB_URL`이 아니라 `application.yaml`의 `data-source-properties`로 고정, 운영자의 누락 불가 |
+| 트랜잭션 | 기본 10초, 초과는 503 | 쿼리도 같은 시간에 취소 |
+| 로그 | `dev`, `prod`는 ECS JSON(stdout), `requestId` 필드 | CloudWatch Logs Insights에서 필드로 검색 |
+| 프록시 신뢰 | `X-Forwarded-*` 신뢰 | 컨테이너는 ALB 보안 그룹으로만 접근 가능해야 함 |
+
+### 의도적으로 두지 않은 것
+
+- 접근 로그: 앱은 남기지 않음, ALB 접근 로그와 `X-Request-Id`로 상관 분석
+  - Micrometer 도입 때 재검토
+- DB 접속 보안: 코드 변경 없이 운영에서 결정
+  - `DB_URL`에 `sslmode=verify-full`과 RDS CA 지정 권장 (pgjdbc 기본 `prefer`는 검증 안 함)
+  - Flyway가 앱 계정으로 DDL을 실행하므로 앱 계정은 DDL 권한 보유, 분리하려면 `spring.flyway.user` 등으로 별도 계정 구성
+- `WWW-Authenticate` 헤더: 401에 없음, 인증 방식 확정 때 결정
+- 잘못된 `CORS_ALLOWED_ORIGINS`(끝 쉼표 포함): 기동 실패 (fail-closed), 조용한 개방과 차단 방지
 
 ## API 명세와 FE 연동
 
@@ -195,7 +227,7 @@ curl localhost:8080/actuator/health
 
 ### 인증과 CORS
 
-- 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health` 외 모두 401 (없는 경로도 404가 아니라 401)
+- 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health`와 `/actuator/health/liveness` 외 모두 401 (없는 경로도 404가 아니라 401)
   - 예외: 명세 노출이 켜진 환경(현재 `local`, `dev`)의 `/v3/api-docs*`, `/swagger-ui*`
 - 고정 `code`
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
@@ -223,6 +255,7 @@ curl localhost:8080/actuator/health
   - 날짜, 시각, 숫자, 불리언, UUID, enum에 빈 문자열은 400
     -> RHF의 `""`는 `undefined`나 `null`로 바꿔서 전송
   - 같은 키를 두 번 보낸 JSON은 400
+- JSON 본문은 약 1MB까지, 초과는 400 `VALIDATION_FAILED`(`fieldErrors` 빈 배열)
 - 알 수 없는 필드는 무시, 경로 끝에 `/`를 붙이면 404
 
 ### Orval 설정

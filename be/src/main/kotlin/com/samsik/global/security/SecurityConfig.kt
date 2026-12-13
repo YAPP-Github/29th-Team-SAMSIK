@@ -15,7 +15,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
-import org.springframework.security.web.savedrequest.NullRequestCache
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.AndRequestMatcher
 import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatcher
@@ -48,7 +48,10 @@ class SecurityConfig {
             cors { configurationSource = corsConfigurationSource }
             csrf { disable() }
             logout { disable() }
-            requestCache { requestCache = NullRequestCache() }
+            headers {
+                referrerPolicy { policy = ReferrerPolicy.NO_REFERRER }
+                contentSecurityPolicy { policyDirectives = "frame-ancestors 'none'" }
+            }
             sessionManagement { sessionCreationPolicy = SessionCreationPolicy.STATELESS }
             exceptionHandling {
                 authenticationEntryPoint = problemHandler
@@ -57,6 +60,7 @@ class SecurityConfig {
             authorizeHttpRequests {
                 authorize(errorDispatch, permitAll)
                 authorize("$actuatorBasePath/health", permitAll)
+                authorize(HttpMethod.GET, "$actuatorBasePath/health/liveness", permitAll)
                 authorize("$actuatorBasePath/**", denyAll)
                 if (apiDocsEnabled) {
                     readMethods.forEach { method ->
