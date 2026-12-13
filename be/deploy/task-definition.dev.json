@@ -17,7 +17,8 @@
         { "containerPort": 8080, "hostPort": 8080, "protocol": "tcp" }
       ],
       "environment": [
-        { "name": "SPRING_PROFILES_ACTIVE", "value": "dev,nodb" }
+        { "name": "SPRING_PROFILES_ACTIVE", "value": "dev,nodb" },
+        { "name": "CORS_ALLOWED_ORIGINS", "value": "https://d2dplzace6weby.cloudfront.net" }
       ],
       "healthCheck": {
         "command": ["CMD", "/app/healthcheck.sh"],

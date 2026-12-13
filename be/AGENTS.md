@@ -14,8 +14,9 @@
 - 빌드, 포맷: Gradle, Spotless(ktlint)
 - DB: PostgreSQL, Flyway
 
-- 인증(Spring Security) 미도입
-  -> 방식 확정 후 별도 작업으로 추가
+- Spring Security: 보안 기반(기본 차단, CORS, 오류 형식)만 도입
+  - 인증 방식(JWT, 세션, 소셜 로그인) 미확정, 확정 후 별도 작업으로 추가
+  - 규칙은 "보안" 참고
 - FQCN 금지: 클래스는 `import`로 가져오기
 - `ObjectMapper` 빈 직접 등록 금지, 설정은 `spring.jackson.*`
 - 의존성은 처음 쓰는 기능 PR에서 추가
@@ -113,6 +114,64 @@ com.samsik/
 - 사용자 입력값의 오류 응답 포함 금지
   - 타입 변환 실패도 값 없이 일반 메시지만 응답
 
+## 보안
+
+기본 차단 구조, 인증 방식은 미확정, 설정은 `global/security`의 `SecurityConfig`
+
+- 기본 차단: `anyRequest().authenticated()`
+  - 전역 `permitAll`, `/**` 허용, 무제한 CORS 금지
+  - 공개 경로 추가는 경로 단위로 명시, 사유를 PR에 기재
+  - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 `local`, `dev`의 문서 경로 제외)
+- 공개 경로
+  - `/actuator/health`: 컨테이너 헬스체크와 ALB가 의존, 인증 없이 200 유지
+  - health 하위 경로와 그 밖의 actuator는 인증 여부와 무관하게 닫힘(`denyAll`)
+    - 이유: 인증 도입 뒤 노출 설정이 바뀌어도 로그인 사용자에게 `env`, `heapdump`가 열리지 않게 함
+    - liveness와 readiness 그룹 도입 시 해당 경로만 추가
+  - 명세와 Swagger UI: `springdoc.api-docs.enabled`, `springdoc.swagger-ui.enabled`가 켜진 환경에서만 GET, HEAD 허용
+    - 프로파일 이름으로 분기 금지, 새 프로파일은 닫힌 채 시작
+    - `prod`는 `application-prod.yaml`에서 `false`로 고정, 켜면 기동 실패
+- 오류 응답: 형식은 "예외 처리"와 동일
+  - 인증 없음: 401 `AUTHENTICATION_REQUIRED`
+  - 인증됨, 권한 부족: 403 `ACCESS_DENIED`
+  - `SecurityProblemHandler`가 필터 단계에서 작성, `ErrorCode.toProblemDetail`을 `GlobalExceptionHandler`와 공용
+  - 공통 처리기는 `AccessDeniedException`, `AuthenticationException`을 다시 던져 Security가 처리
+    - 제거하면 메서드 보안의 거절이 `Exception` 처리기로 가서 500 응답
+- 메서드 보안: `SecurityConfig`의 `@EnableMethodSecurity`로 활성, `@PreAuthorize` 사용 가능
+  - 테스트 전용 설정에서 켜지 말 것: 운영에서 조용히 무시되는 결함이 테스트에 가려짐
+- 상태 비저장: 세션, form login, HTTP Basic, logout, 요청 캐시 미사용
+- CSRF 비활성
+  - 사유: 쿠키 등 브라우저가 자동 전송하는 인증 수단이 없음, 토큰은 FE가 헤더에 직접 지정
+  - 위험해지는 변경: 쿠키를 읽는 POST(`/auth/refresh`, `/auth/logout` 등)나 쿠키로 전달하는 액세스 토큰
+    - 크로스 사이트 form POST는 preflight 없는 단순 요청, 공격자는 응답을 못 읽어도 토큰 회전과 폐기가 가능
+  - 쿠키 도입 PR의 필수 조건
+    - 해당 엔드포인트에 `CsrfFilter` 적용 또는 사용자 지정 헤더 + Origin 허용 목록 검증을 CORS 설정과 독립적으로 구현
+    - SameSite만으로는 불충분: 다른 등록 도메인이면 `SameSite=None`이 필요해 보호 불가, 형제 서브도메인이면 서브도메인 탈취로 우회
+  - 현재 허용 외 Origin의 POST가 CORS 필터에서 403으로 막히는 동작은 우연한 방어
+    - `app.cors.allowed-origins`가 비면 검사 자체가 없어 CSRF 대책으로 취급 금지
+- CORS: `app.cors.allowed-origins`(환경변수 `CORS_ALLOWED_ORIGINS`, 쉼표 구분)의 정확한 origin만 허용
+  - `local`은 `http://localhost:3000`, `dev`와 `prod`는 환경변수 주입
+  - 코드에 기본 origin 없음, 빈 값은 CORS 비활성
+  - 브라우저가 보내는 형태만 허용, 나머지는 기동 실패
+    - `*`, 패턴, 경로, 끝 `/`, 대문자, userinfo, 끝 `.` 호스트
+    - 기본 포트(`:443`, `:80`), 빈 포트, 범위 밖 포트: 브라우저 Origin과 일치하지 않아 조용히 동작하지 않기 때문
+    - `http`는 `localhost`, `127.0.0.1`, `[::1]`만, 그 밖은 `https`
+  - 메서드: GET, POST, OPTIONS
+  - 헤더: `Content-Type`, `Authorization`
+  - `allowCredentials=false`, `maxAge` 3600초
+    - 쿠키 도입 PR에서 `true`로 변경, 그 전까지 최소 권한 유지
+    - origin 정확 일치 유지, `allowedOriginPatterns` 금지
+  - preflight는 인증 전에 응답, OPTIONS 허용 규칙 추가 금지
+  - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
+- ALB 뒤 동작: `server.forward-headers-strategy=native`
+  - 없으면 서버가 요청을 `http`로 보고 브라우저의 같은 출처 `Origin: https://...`를 CORS로 거절(403), HSTS도 미전송
+  - 전제: 컨테이너는 ALB 보안 그룹으로만 접근, `X-Forwarded-*`를 신뢰하는 구조
+- 컨테이너 수준 오류(`sendError`로 시작한 ERROR 디스패치)는 `/error`에서 원래 상태 유지
+  - 본문은 Spring Boot 기본 JSON, 공통 오류 형식 아님
+- `UserDetailsServiceAutoConfiguration` 제외: 기본 사용자 생성과 비밀번호 로그 방지
+  -> 인증 방식 확정 시 재검토
+- 명세: 보안 스킴 미선언, 모든 API에 401과 403 부착
+  -> 공개 API 도입 시 해당 API만 제외하는 방식을 그때 추가
+
 ## API 명세
 
 `be/spec/openapi.yaml`은 코드에서 생성하는 OpenAPI 명세이고 FE의 Orval 입력, 직접 수정 금지
@@ -126,7 +185,7 @@ com.samsik/
 - Feature 명세(`spec/`)의 API 계약은 구현 전 합의용
   -> 구현 뒤 확정 스키마는 `be/spec/openapi.yaml`, 둘이 다르면 명세 수정
 - Swagger UI와 명세 엔드포인트는 `local`, `dev`에서만 열림, 그 밖의 프로파일은 모두 닫힘
-- 공통 오류 응답(`ErrorResponse`): 500은 모든 API에, 400은 입력이 있는 API에 자동 부착
+- 공통 오류 응답(`ErrorResponse`): 401, 403, 500은 모든 API에, 400은 입력이 있는 API에 자동 부착
   - 404, 409 같은 업무 오류는 API별 `@ApiResponse`로 선언
 
 ### 명세 규칙
@@ -206,6 +265,20 @@ com.samsik/
 - DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
 - Controller 계약: `@WebMvcTest`로 확인, 예시는 `global/exception`의 테스트와 `fixture`의 테스트 전용 컨트롤러
 - 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
+- 보안: 기본 차단이라 테스트 전용 체인 `fixture/FixtureSecurityConfig`가 `/examples/**`, `/fixtures/**`만 허용
+  - `@SpringBootTest`는 컴포넌트 스캔으로 적용, `@WebMvcTest`는 `@Import(FixtureSecurityConfig::class)` 필요
+    - 생략하면 Boot 기본 체인이 모든 요청을 401, 403 처리
+  - 보호 경로와 권한 테스트: `fixture/SecuredFixtureController`(`/secured/**`)와 `@WithMockUser`
+  - 운영 체인에 테스트용 경로나 역할 규칙 추가 금지
+  - Spring Boot 4는 테스트 보안 자동 구성에 `spring-boot-starter-security-test` 필요
+- 테스트 비용: 컨텍스트 하나당 기동 시간과 DB 커넥션 풀이 추가되므로 가장 작은 수준에서 검증
+  - 순수 함수, 검증 로직, 프로파일과 속성 해석: 단위 테스트 또는 `ApplicationContextRunner`
+  - 전체 컨텍스트가 필요한 검증(필터 체인, 오류 처리 파이프라인, 실서버): `@IntegrationTest` 하나를 공유
+    - 컨텍스트 캐시 키는 속성, 프로파일, 웹 환경, `@Import` 조합이므로 클래스별로 속성을 바꾸지 않기
+    - 속성 하나만 다른 클래스 추가 금지, 기존 클래스에 테스트로 추가하거나 단위 테스트로 대체
+  - Postgres 컨테이너는 `TestcontainersConfiguration`이 JVM당 하나를 공유
+    - 모든 컨텍스트가 같은 DB를 쓰므로 테스트가 남긴 데이터에 의존 금지
+    - 컨테이너 재사용(`withReuse`) 미사용
 
 ## 작업을 마치기 전에
 

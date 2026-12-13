@@ -2,6 +2,10 @@ spring:
   config:
     import: "optional:file:.env[.properties]"
 
+app:
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+
 springdoc:
   api-docs:
     enabled: true

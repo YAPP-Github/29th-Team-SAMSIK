@@ -2,15 +2,18 @@ package com.samsik.global.exception
 
 import com.samsik.fixture.ExampleController
 import com.samsik.fixture.ExampleErrorCode
+import com.samsik.fixture.FixtureSecurityConfig
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest
+import org.springframework.context.annotation.Import
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 
 @WebMvcTest(ExampleController::class)
+@Import(FixtureSecurityConfig::class)
 class GlobalExceptionHandlerTest(
     @Autowired private val mockMvc: MockMvc,
 ) {

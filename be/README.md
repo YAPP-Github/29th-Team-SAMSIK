@@ -65,10 +65,14 @@ curl localhost:8080/actuator/health
 | `DB_PASSWORD` | DB 비밀번호 | 미설정 |
 | `SERVER_PORT` | 서버 포트 | `8080` |
 | `DB_PORT` | `compose.yaml`의 호스트 포트 | `5432` |
+| `CORS_ALLOWED_ORIGINS` | 허용할 FE origin, 쉼표 구분 (예: `https://app.example.com`) | `local`은 `http://localhost:3000`, 그 밖은 빈 값 |
 
 - 모든 프로파일에서 `DB_*` 기본값 미설정
   -> 미주입 시 기동 실패
   - 예외: `dev,nodb` 조합
+- `CORS_ALLOWED_ORIGINS`: 정확한 origin만 허용 (`scheme://host[:port]`, 소문자, 끝 `/` 없음)
+  - `*`, 패턴, 경로가 있으면 기동 실패, 빈 값은 CORS 비활성(브라우저 호출 불가)
+  - `dev`, `prod`는 FE 배포 origin을 주입해야 브라우저에서 호출 가능
 
 `.env.example`을 복사해 `.env`를 만든다: `cp .env.example .env`
 
@@ -128,6 +132,27 @@ curl localhost:8080/actuator/health
 - `@NotBlank` 필드
   - 공백만 입력해도 FE의 `minLength: 1` 검증 통과
   -> BE의 `NotBlank` 오류를 해당 필드에 표시
+
+### 인증과 CORS
+
+- 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health` 외 모두 401 (없는 경로도 404가 아니라 401)
+  - 예외: 명세 노출이 켜진 `local`, `dev`의 `/v3/api-docs*`, `/swagger-ui*`
+- 고정 `code`
+  - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
+  - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
+  - 401은 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
+- 브라우저의 `Content-Type: application/json` 요청은 preflight(OPTIONS)가 먼저 감
+  - preflight는 인증 없이 응답, 결과는 1시간까지 브라우저가 캐시 (브라우저별 상한 적용)
+  - 허용 헤더는 `Content-Type`, `Authorization`만, 다른 커스텀 헤더는 preflight 거절
+  - 허용 메서드는 GET, POST만
+- 허용된 origin의 401, 403 응답에도 CORS 헤더가 붙어 본문 읽기 가능
+- 허용되지 않은 origin은 응답을 읽을 수 없고 fetch는 `TypeError`
+  -> 새 FE 도메인(프리뷰 포함)은 BE의 `CORS_ALLOWED_ORIGINS`에 추가해야 호출 가능
+- 지금은 쿠키를 쓰지 않으므로 `credentials: "include"` 금지
+  - BE가 `Access-Control-Allow-Credentials`를 응답하지 않아 CORS로 거절
+  - refresh token HttpOnly 쿠키 도입 PR에서 BE가 `true`로 바꾸고 FE가 `include`로 전환
+- 기본 URL과 경로를 이어 붙일 때 `//` 금지 (끝 `/`가 있는 `baseUrl`과 `/`로 시작하는 경로)
+  - 보안 필터가 `//`와 `;`가 든 경로를 400으로 거절, 이 응답은 CORS 헤더가 없어 브라우저의 본문 읽기 불가
 
 ### 요청 값
 
