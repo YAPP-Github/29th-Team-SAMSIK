@@ -154,6 +154,7 @@ curl localhost:8080/actuator/health
 - 응답 필드: 항상 포함, nullable은 `T | null`
 - 요청의 선택 필드: `T | null`, 생략 허용
 - 시각은 ISO-8601 UTC 문자열 (`new Date(str)`)
+- 날짜만 있는 값(생일 등)은 `YYYY-MM-DD` 문자열 (`format: date`), `Date`로 변환하지 않고 그대로 사용
 - `Long`은 JS `number`, ID는 2^53 미만 유지 (자동 증가 ID는 안전)
 
 ## 검증

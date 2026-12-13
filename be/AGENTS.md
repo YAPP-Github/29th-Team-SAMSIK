@@ -149,6 +149,8 @@ com.samsik/
 - 태그는 `com.samsik.domain.<이름>` 패키지의 `<이름>`으로 고정
 - 시각은 `Instant`(UTC)로 주고받음, `LocalDateTime` 등 오프셋 없는 타입 금지
   -> FE의 zod `date-time` 검증이 거부
+- 날짜만 있는 값(생일, 기념일 등)은 `LocalDate`로 주고받음, `Instant`는 시간대 때문에 날짜가 밀림
+  -> `YYYY-MM-DD` 문자열, 명세의 `format: date`
 - `Long`(int64)과 `BigDecimal`은 JS `number`
   -> 2^53 초과 ID나 금액이 생기면 문자열 직렬화 결정
 - 테스트 전용 컨트롤러는 `com.samsik.fixture` 패키지에 배치
