@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
@@ -30,6 +31,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
     runtimeOnly("org.postgresql:postgresql")
@@ -67,4 +69,35 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    environment.keys.filter { it.startsWith("SPRING") }.forEach { environment.remove(it) }
+    testLogging {
+        exceptionFormat = TestExceptionFormat.FULL
+        events("failed")
+    }
+}
+
+tasks.test {
+    useJUnitPlatform {
+        excludeTags("export")
+    }
+}
+
+tasks.register<Test>("generateOpenApi") {
+    description = "OpenAPI 명세를 spec/openapi.yaml로 생성"
+    group = "documentation"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("export")
+    }
+    systemProperty(
+        "openapi.output",
+        layout.projectDirectory
+            .file("spec/openapi.yaml")
+            .asFile.absolutePath,
+    )
+    outputs.upToDateWhen { false }
 }

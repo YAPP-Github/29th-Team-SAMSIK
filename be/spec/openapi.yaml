@@ -1,0 +1,53 @@
+openapi: 3.1.0
+info:
+  title: SAMSIK API
+  version: v1
+paths: {}
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      description: RFC 9457 Problem Details
+      properties:
+        code:
+          type: string
+          description: 오류 분기 기준이 되는 업무 오류 코드
+        detail:
+          type: string
+          description: 화면에 그대로 보여 줘도 되는 안내 문구
+        fieldErrors:
+          type: array
+          description: code가 VALIDATION_FAILED인 응답에만 있다. 입력 필드를 특정할 수 없으면 빈 배열
+          items:
+            $ref: "#/components/schemas/FieldError"
+        instance:
+          type: string
+          description: 요청 경로
+        status:
+          type: integer
+          format: int32
+          description: HTTP 상태 코드
+        title:
+          type: string
+          description: HTTP 상태 문구
+      required:
+      - code
+      - detail
+      - instance
+      - status
+      - title
+    FieldError:
+      type: object
+      properties:
+        code:
+          type: string
+          description: 제약 이름 또는 Required 등
+        field:
+          type: string
+          description: 점 표기 경로 (items.0.name)
+        message:
+          type: string
+      required:
+      - code
+      - field
+      - message
