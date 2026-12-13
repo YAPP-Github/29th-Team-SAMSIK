@@ -20,8 +20,9 @@ fi
     case "$port" in
       *[!0-9]* | '') echo "UPSTREAM_PORTS에 숫자가 아닌 값이 있습니다: '$port'" >&2; exit 1 ;;
     esac
-    # 한 서버가 연결을 거부하면 5초 동안 빼고 다른 서버로 보낸다 (PRD blue/green 갱신 중)
-    echo "    server 127.0.0.1:${port} max_fails=1 fail_timeout=5s;"
+    # 서버를 빼지 않는다. 같은 호스트라 연결 거부가 바로 돌아오고, proxy_next_upstream이 요청마다 다른 서버로 넘긴다.
+    # max_fails=1이면 갱신 중 거부 한 번에 서버가 빠지고, blue와 green이 모두 빠지면 502가 난다 (PRD blue/green 갱신 중)
+    echo "    server 127.0.0.1:${port} max_fails=0;"
   done
   echo "}"
 } > /etc/nginx/conf.d/00-upstream.conf

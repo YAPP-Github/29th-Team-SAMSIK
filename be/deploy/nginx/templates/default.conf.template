@@ -3,6 +3,11 @@
 
 server_tokens off;
 
+# 접근 로그. 앱은 접근 로그를 남기지 않으므로 BE가 응답 헤더로 내려주는 X-Request-Id로 앱 로그와 맞춰 본다
+log_format samsik '$remote_addr [$time_local] "$request" $status $body_bytes_sent '
+                  'rid=$sent_http_x_request_id rt=$request_time urt=$upstream_response_time';
+access_log /var/log/nginx/access.log samsik;
+
 server {
     listen 80 default_server;
     server_name _;
