@@ -1,6 +1,7 @@
 package com.samsik.global.security
 
 import jakarta.servlet.DispatcherType
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -74,9 +75,20 @@ class SecurityConfig {
     }
 
     @Bean
-    fun corsConfigurationSource(properties: CorsProperties): CorsConfigurationSource =
+    fun corsConfigurationSource(
+        properties: CorsProperties,
+        environment: Environment,
+    ): CorsConfigurationSource =
         UrlBasedCorsConfigurationSource().apply {
-            if (properties.allowedOrigins.isNotEmpty()) {
+            if (properties.allowedOrigins.isEmpty()) {
+                if (environment.acceptsProfiles(Profiles.of("dev", "prod"))) {
+                    log.warn(
+                        "app.cors.allowed-origins(CORS_ALLOWED_ORIGINS)가 비어 있어 CORS가 비활성입니다. " +
+                            "브라우저의 FE 호출이 모두 차단됩니다. 활성 프로파일: {}",
+                        environment.activeProfiles.joinToString(),
+                    )
+                }
+            } else {
                 registerCorsConfiguration(
                     "/**",
                     CorsConfiguration().apply {
@@ -104,3 +116,5 @@ internal fun requireDocsClosedInProd(
 }
 
 private const val CORS_MAX_AGE_SECONDS = 3600L
+
+private val log = LoggerFactory.getLogger(SecurityConfig::class.java)

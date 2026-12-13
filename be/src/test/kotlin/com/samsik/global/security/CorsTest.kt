@@ -1,16 +1,24 @@
 package com.samsik.global.security
 
+import ch.qos.logback.classic.Level
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import com.samsik.IntegrationTest
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.ValueSource
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.context.properties.bind.BindException
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.context.properties.source.MapConfigurationPropertySource
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.http.HttpHeaders
+import org.springframework.mock.env.MockEnvironment
 import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.servlet.MockMvc
@@ -190,13 +198,49 @@ class CorsTest(
         bind(value)
     }
 
+    private val logger = LoggerFactory.getLogger(SecurityConfig::class.java) as Logger
+    private val appender = ListAppender<ILoggingEvent>()
+
+    @BeforeEach
+    fun attach() {
+        appender.start()
+        logger.addAppender(appender)
+    }
+
+    @AfterEach
+    fun detach() {
+        logger.detachAppender(appender)
+    }
+
+    private fun configOf(
+        profile: String?,
+        vararg origins: String,
+    ) = SecurityConfig()
+        .corsConfigurationSource(
+            CorsProperties(origins.toList()),
+            MockEnvironment().apply { profile?.let { setActiveProfiles(it) } },
+        ).getCorsConfiguration(MockHttpServletRequest("GET", "/anything"))
+
     @Test
     fun `허용 origin이 비어 있으면 CORS 설정이 없고 있으면 모든 경로에 있다`() {
-        fun configOf(vararg origins: String) =
-            SecurityConfig()
-                .corsConfigurationSource(CorsProperties(origins.toList()))
-                .getCorsConfiguration(MockHttpServletRequest("GET", "/anything"))
-        assertNull(configOf())
-        assertNotNull(configOf(APP))
+        assertNull(configOf(null))
+        assertNotNull(configOf(null, APP))
+    }
+
+    @ParameterizedTest(name = "프로파일 {0} -> WARN {1}건")
+    @CsvSource("dev,1", "prod,1", "local,0")
+    fun `dev와 prod에서 허용 origin이 비어 있으면 WARN을 한 번 남긴다`(
+        profile: String,
+        warnings: Int,
+    ) {
+        configOf(profile)
+        val warns = appender.list.filter { it.level == Level.WARN }
+        assertEquals(warnings, warns.size)
+        warns.forEach {
+            assertTrue(
+                "CORS_ALLOWED_ORIGINS" in it.formattedMessage,
+                it.formattedMessage,
+            )
+        }
     }
 }
