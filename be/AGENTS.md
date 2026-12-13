@@ -270,7 +270,7 @@ com.samsik/
 - 로그의 요청 ID
   - `dev`, `prod`: ECS JSON 한 줄(`logging.structured.format.console=ecs`), MDC가 `requestId` 필드로 출력
   - `local`과 테스트: 텍스트 패턴, `logging.pattern.correlation`으로 `[<요청 ID>]` 출력, 요청 밖 로그는 `[]`
-  - 로깅 시스템은 JVM 전역, 프로파일 테스트는 `logging.structured.format.console=`로 끄지 않으면 로그 줄을 검증하는 다른 테스트가 깨짐
+  - 로깅 시스템은 JVM 전역, `dev`와 `prod` 프로파일을 `@SpringBootTest`로 띄우면 로그 줄을 검증하는 다른 테스트가 깨지므로 "테스트 기준" 참고
   - 비동기 실행기 스레드는 `TaskDecorator`를 추가하기 전까지 MDC 소실 (텍스트 `[]`, JSON은 필드 부재)
   - Tomcat 단계 로그 줄도 요청 ID 부재
   - Micrometer Tracing 도입 시 `traceId`를 단일 ID로 통합하고 `logging.pattern.correlation` 재검토
@@ -318,7 +318,7 @@ data class MemberListQuery(
   -> 두 번째 목록 API 도입 시 중복이 확인되면 재검토
 - Spring Data `Page<T>`, `Pageable` 직접 반환과 수신 금지
   - `Page` 직렬화 구조는 안정 계약이 아님, 변환은 Service에서 `<도메인>ListResponse`로
-- `*ListQuery`의 `page`, `size` 제약과 `*ListResponse`의 필드는 `DtoNamingTest`가 선언을 검사
+- `*ListQuery`의 `page`, `size` 제약과 `*ListResponse`의 필드는 `ApiConventionTest`가 선언을 검사
 
 ## API 명세
 
@@ -356,7 +356,7 @@ data class MemberListQuery(
 - 컨트롤러 메서드 이름은 전체에서 고유하게 (`createMember`)
   - 이름이 `operationId`가 되어 Orval 함수 이름이 되고, 중복 시 `generateOpenApi` 실패
 - 파일 파트(`@RequestPart`, `MultipartFile`)를 받는 핸들러는 `consumes = [MediaType.MULTIPART_FORM_DATA_VALUE]` 선언
-  -> 생략하면 springdoc이 본문을 `application/json`으로 내보냄, `ControllerConventionTest`가 검사
+  -> 생략하면 springdoc이 본문을 `application/json`으로 내보냄, `ApiConventionTest`가 검사
 - 태그는 `com.samsik.domain.<이름>` 패키지의 `<이름>`으로 고정
 - 시각은 `Instant`(UTC)로 주고받음, `LocalDateTime` 등 오프셋 없는 타입 금지
   -> FE의 zod `date-time` 검증이 거부
@@ -424,32 +424,96 @@ data class MemberListQuery(
   - `logServerErrorDetail=false`로 제약 위반 로그에 컬럼 값 미포함, 끄지 않기
 - 마이그레이션 파일명이 규칙에 어긋나거나 `db/migration`이 없으면 기동 실패
 
-## 테스트
+## 테스트 기준
+
+테스트는 제품을 지키는 장치, 지키는 동작이 없는 테스트는 부담
+
+### 원칙
+
+- 테스트 하나는 누군가 깰 만한 동작 하나를 지킴, 지키는 동작을 한 줄로 못 쓰면 삭제
+  - 이유: 의미 없는 테스트는 수정 비용과 CI 불신만 키움
+- 검증 대상은 공개 동작(HTTP 응답, 설정 결과, 선언 규칙), 내부 구조와 호출 순서와 로그 문구는 제외
+  - 예외: 계약인 값(요청 ID 형식, 5xx의 ERROR 수준)
+  - 이유: 구현에 묶인 테스트는 동작이 같은 수정에도 깨짐
+- 기대값은 문자열과 숫자로 직접 작성, 운영 코드의 상수와 함수로 만들기 금지(헤더 이름 같은 계약 상수는 예외)
+  - 이유: 운영 코드가 틀리면 기대값도 같이 틀려 통과
+- Spring, Jackson, Hibernate Validator 자체 동작 검증 금지
+  - 예외: 우리가 설정으로 바꾼 동작(`spring.jackson.*`, `JacksonConfig`)과 Tomcat 카나리
+- 같은 규칙은 가장 싼 한 계층에서만 검증
+- 입력 표는 `@ParameterizedTest`(`@MethodSource`, `@CsvSource`), 반복문 금지
+  - 이유: 반복문은 첫 실패 뒤 입력을 가려 틀린 입력 식별 불가
+- 단언은 실패 원인을 말해야 함
+  - 오류 응답은 `assertProblem`으로 `code`, `detail`, `instance`까지, 상태 코드만 비교 금지
+  - 비밀 값 누출은 `assertNoLeak`, 조건부 단언(`if (x != null) assert...`) 금지
+- 새 테스트는 변이 확인: 운영 코드를 일부러 깨 실패하는지 본 뒤 복구
+  - 이유: 항상 통과하는 테스트는 보호가 아니라 착각
+  - PIT는 Spring 컨텍스트 테스트에서 삭제한 `csrf`, `cors` 호출을 생존으로 보고해 신뢰 불가, 단위와 슬라이스 테스트에만 사용
+
+### 종류
+
+| 검증 대상 | 유형 | 도구 |
+|---|---|---|
+| 프로파일 파일 값, 설정 바인딩 | 단위 | `ApplicationContextRunner` + `ConfigDataApplicationContextInitializer` (`ProfileConfigTest`) |
+| 보안 체인 배선, 기동 차단 | 단위 | `WebApplicationContextRunner` + `springSecurity()` (`DocsAccessTest`) |
+| OpenAPI 커스터마이저, 필수 표시 | 단위 | 손으로 만든 `Operation`, `OpenAPI` (`OpenApiCustomizerTest`) |
+| Jackson 입출력, 오류 응답, 검증 메시지 | 통합 | `@IntegrationTest` (MockMvc, `JacksonConventionTest`, `GlobalExceptionHandlerTest`) |
+| 보안 체인, CORS, 요청 ID, ERROR 디스패치 | 통합 | `@IntegrationTest` (MockMvc) |
+| Tomcat 수준 동작, 헤더 | 통합 | `@IntegrationTest` + `RawHttp` |
+| OpenAPI 명세 | 통합 | `@OpenApiTest` |
+| 코드 규칙(이름, 선언, 경로) | 스캔 | `ApiConventionTest` 방식 |
+| 도메인 규칙 | 단위 | 순수 JUnit |
+| Repository, 쿼리 | 통합 | `@DataJpaTest` + Testcontainers |
+
+### 환경
 
 - DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
-- Controller 계약
-  - fixture 경로(`/examples/**`, `/fixtures/**`): `@WebMvcTest` + `@Import(FixtureSecurityConfig::class)`, 예시는 `global/exception`의 테스트
-  - 운영 경로(`/members` 등): `@WebMvcTest`는 Boot 기본 체인이 CSRF로 403 응답하므로 `@IntegrationTest`(MockMvc 포함)와 `with(user(...))` 또는 `@WithMockUser` 사용
-- 실제 DEV, PROD DB나 개인 비밀값에 의존하는 테스트 금지
-- 서블릿 컨테이너(Tomcat) 수준 오류와 헤더: MockMvc의 Tomcat과 ERROR 디스패치 재현 불가
-  - `@IntegrationTest`(RANDOM_PORT)와 raw 소켓(`RawHttp`)으로 검증
-  - 필터를 통과해야 하는 테스트 경로는 `fixture/FixtureFilters`
-- 보안: 기본 차단이라 테스트 전용 체인 `fixture/FixtureSecurityConfig`가 `/examples/**`, `/fixtures/**`만 허용
-  - `@SpringBootTest`는 컴포넌트 스캔으로 적용, `@WebMvcTest`는 `@Import(FixtureSecurityConfig::class)` 필요
-    - 생략하면 Boot 기본 체인이 모든 요청을 401, 403 처리
-  - 보호 경로와 권한 테스트: `fixture/SecuredFixtureController`(`/secured/**`)와 `with(user(...))`(spring-security-test), `@WithMockUser`도 허용
-  - 운영 체인에 테스트용 경로나 역할 규칙 추가 금지
-  - Spring Boot 4는 테스트 보안 자동 구성에 `spring-boot-starter-security-test` 필요
-- 테스트 비용: 컨텍스트 하나당 기동 시간과 DB 커넥션 풀이 추가되므로 가장 작은 수준에서 검증
-  - 순수 함수, 검증 로직, 프로파일과 속성 해석: 단위 테스트 또는 `ApplicationContextRunner`
-  - 전체 컨텍스트가 필요한 검증(필터 체인, 오류 처리 파이프라인, 실서버): `@IntegrationTest` 하나를 공유
-    - 컨텍스트 캐시 키는 속성, 프로파일, 웹 환경, `@Import` 조합이므로 클래스별로 속성을 바꾸지 않기
-    - 속성 하나만 다른 클래스 추가 금지, 기존 클래스에 테스트로 추가하거나 단위 테스트로 대체
-  - Postgres 컨테이너는 `TestcontainersConfiguration`이 JVM당 하나를 공유
-    - 모든 컨텍스트가 같은 DB를 쓰므로 테스트가 남긴 데이터에 의존 금지
-    - 격리: 테스트마다 고유 값(예: UUID가 든 이메일) 사용 또는 `@BeforeEach`에서 정리, `@Transactional` 롤백은 실서버 호출에 미적용이라 의존 금지
-    - 속성이 다른 `@SpringBootTest`마다 컨텍스트와 Postgres 연결 풀이 하나씩 추가
-    - 컨테이너 재사용(`withReuse`) 미사용
+  - `build.gradle.kts`가 Test 태스크 환경에서 `SPRING*`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` 제거
+  - `@Import(TestcontainersConfiguration::class)`를 빼면 접속 정보가 없어 기동 실패, 실제 DB 접속 차단
+- 컨텍스트는 `@IntegrationTest`(운영 설정, RANDOM_PORT)와 `@OpenApiTest`(명세와 Swagger UI 켬) 두 개를 공유
+  - 컨텍스트 캐시 키는 속성과 프로파일과 웹 환경과 `@Import`의 조합, 새 키마다 기동 시간과 DB 커넥션 풀 추가
+  - 속성 하나만 다른 `@SpringBootTest` 추가 금지, 기존 애너테이션에 테스트로 추가하거나 단위 테스트로 대체
+  - 슬라이스(`@WebMvcTest`, `@JsonTest`)도 컨텍스트를 하나 더 만들므로 공유 컨텍스트로 충분하면 사용 금지
+  - `OpenApiExportTest`는 `generateOpenApi` 전용(`export` 태그), `test`에서 제외
+  - Postgres 컨테이너는 `TestcontainersConfiguration`이 JVM당 하나를 공유, `withReuse` 미사용
+    - 테스트가 남긴 데이터에 의존 금지, 고유 값(UUID가 든 이메일)이나 `@BeforeEach` 정리로 격리
+    - `@Transactional` 롤백은 실서버 호출에 미적용
+- fixture(`com.samsik.fixture`): 컨트롤러, 필터, 보안 체인, 산출물과 명세에서 제외, 밖에 두면 `generateOpenApi` 실패
+  - `/examples/**`, `/fixtures/**`는 `FixtureSecurityConfig`가 허용, `@WebMvcTest`로 쓰려면 `@Import(FixtureSecurityConfig::class)` 필수
+  - 운영 경로(`/members` 등): `@WebMvcTest`는 Boot 기본 체인이 CSRF로 403 응답, `@IntegrationTest`와 `with(user(...))` 또는 `@WithMockUser` 사용
+  - 보호 경로와 권한은 `/secured/**`, 운영 체인에 테스트용 경로나 역할 규칙 추가 금지
+  - Tomcat과 ERROR 디스패치는 MockMvc 재현 불가, `RawHttp`와 `fixture/Fixtures.kt`의 `FixtureFilters` 사용
+  - Spring Boot 4의 테스트 보안 자동 구성은 `spring-boot-starter-security-test` 의존
+
+### 제품을 해치는 테스트와 금지 패턴
+
+- 운영 코드를 테스트에 맞춘 변형: 테스트 전용 메서드와 플래그, 가시성 완화, `if (test)` 분기, 테스트 설정에서만 켠 메서드 보안
+- 운영과 다른 공유 설정: `@IntegrationTest`의 `server.tomcat.connection-timeout=1s`와 고정 CORS origin이 유일한 예외, 새 차이 추가 금지
+  - 1초 제한은 Tomcat 시간 초과 테스트용, 컨텍스트 분리를 피하려 전체에 적용
+- `dev`, `prod` 프로파일의 `@SpringBootTest` 기동
+  - 구조화 로그가 JVM 전역 로깅 시스템을 바꿔 로그 줄을 검증하는 다른 테스트가 실행 순서에 따라 깨짐
+  - 프로파일 파일 값은 `ProfileConfigTest`, 속성 조합의 기동 차단은 `DocsAccessTest`의 `WebApplicationContextRunner`
+- JVM 전역 부작용: `Locale.setDefault`(`finally` 복구와 `@ResourceLock(Resources.LOCALE)`), 시스템 속성
+- 시간 의존: `Thread.sleep`, 1초보다 짧은 시간 가정 금지, 클라이언트 읽기 제한은 넉넉히(`RawHttp` 8초), 클라이언트 시간 초과를 "연결 종료"로 간주 금지
+- 허위 보호: fixture가 만든 값 재검증, 컨텍스트 로드만 확인, 협력자 호출 순서 검증용 Mock, `@DirtiesContext`
+- Tomcat 카나리: `ContainerErrorTest`의 HTML 응답 목록과 시간 초과 테스트
+  - Tomcat 업그레이드로 실패하면 "보안"의 목록 갱신, 항상 실행해야 업그레이드를 잡으므로 태그 분리 미사용(합계 약 3초)
+
+### 리뷰 체크리스트 (테스트 PR)
+
+- 깨질 변경을 한 줄로 설명 가능한 테스트
+- 구현만 바꾸고 동작이 같으면 통과하는 테스트
+- 운영 코드에서 오지 않은 기대값
+- 다른 계층에 같은 검증이 없는 테스트
+- 새 `@SpringBootTest` 없이 기존 `@IntegrationTest`, `@OpenApiTest`, 단위 테스트로 해결
+- 운영 코드를 깨서 실패를 확인한 변이 확인
+- Testcontainers뿐인 DB 접속, 복구한 전역 상태
+
+### 근거
+
+- 공개 동작 검증, 취약한 테스트: [Software Engineering at Google ch.12](https://abseil.io/resources/swe-book/html/ch12.html), [Test Desiderata](https://testdesiderata.com/)
+- 커버리지와 Mock: [Fowler, Test Coverage](https://martinfowler.com/bliki/TestCoverage.html), [Fowler, Mocks Aren't Stubs](https://www.martinfowler.com/articles/mocksArentStubs.html), [Khorikov, 리팩터링 내성](https://khorikov.org/posts/2020-03-26-private-methods-encapsulation)
+- 국내 사례: [토스 서버 테스트 전략](https://toss.tech/article/test-strategy-server), [우아한형제들](https://techblog.woowahan.com/14874)
+- 도구: [Spring 컨텍스트 캐시](https://docs.spring.io/spring-framework/reference/testing/testcontext-framework/ctx-management/caching.html), [Boot Testcontainers](https://docs.spring.io/spring-boot/reference/testing/testcontainers.html), [JUnit 파라미터 테스트](https://docs.junit.org/current/user-guide/), [PIT](https://pitest.org/)
 
 ## 첫 도메인 추가 순서
 
@@ -462,7 +526,7 @@ data class MemberListQuery(
    - 이유를 PR에 기재, 인증 없는 호출이 성공하는지 확인하는 테스트 추가
 6. 테스트
    - 운영 경로는 `@IntegrationTest` + `with(user(...))` 또는 `@WithMockUser`
-   - 데이터는 고유 값이나 정리 코드로 격리 ("테스트")
+   - 데이터는 고유 값이나 정리 코드로 격리 ("테스트 기준")
 7. `./gradlew generateOpenApi`로 API 명세 재생성 후 커밋
 
 ## 작업을 마치기 전에
