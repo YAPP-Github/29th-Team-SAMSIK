@@ -1,0 +1,165 @@
+name: FE Deploy Prod
+
+on:
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      rollback_run_id:
+        description: 'Previous successful FE production deployment run ID (empty = normal deploy)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  validate-ref:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require main
+        env:
+          DEPLOY_REF: ${{ github.ref }}
+        run: |
+          if [[ "$DEPLOY_REF" != refs/heads/main ]]; then
+            echo "::error::FE production deployment requires refs/heads/main."
+            exit 1
+          fi
+
+  deploy:
+    name: FE production deployment
+    needs: validate-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency:
+      group: fe-deploy-prod
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+    env:
+      PROD_BUCKET: s3://samsik-fe-prod-733515672659
+      PROD_DISTRIBUTION_ID: ${{ vars.FE_PROD_CLOUDFRONT_DISTRIBUTION_ID }}
+      ROLLBACK_RUN_ID: ${{ inputs.rollback_run_id || '' }}
+    defaults:
+      run:
+        working-directory: fe
+    steps:
+      - name: Check production distribution configuration
+        working-directory: .
+        run: |
+          if [[ ! "$PROD_DISTRIBUTION_ID" =~ ^E[A-Z0-9]+$ ]]; then
+            echo "::error::Set FE_PROD_CLOUDFRONT_DISTRIBUTION_ID to the production distribution ID."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        if: env.ROLLBACK_RUN_ID == ''
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: jdx/mise-action@v5
+        if: env.ROLLBACK_RUN_ID == ''
+        with:
+          working_directory: fe
+          cache: true
+
+      - name: Install dependencies
+        if: env.ROLLBACK_RUN_ID == ''
+        run: pnpm install --frozen-lockfile
+
+      - name: Build and check static export
+        if: env.ROLLBACK_RUN_ID == ''
+        env:
+          NEXT_TELEMETRY_DISABLED: '1'
+        run: |
+          pnpm build
+          test -s out/index.html
+          test -s out/404.html
+
+      - name: Save production build artifact
+        if: env.ROLLBACK_RUN_ID == ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: fe-prod-${{ github.sha }}
+          path: |
+            fe/out/
+            !fe/out/**/.DS_Store
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 30
+          overwrite: true
+
+      - name: Validate rollback source
+        id: rollback
+        if: env.ROLLBACK_RUN_ID != ''
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$ROLLBACK_RUN_ID" =~ ^[0-9]+$ ]] || { echo '::error::Invalid run ID'; exit 1; }
+          run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ROLLBACK_RUN_ID")
+          jq -e '.head_branch == "main" and .status == "completed" and .conclusion == "success"' <<< "$run" > /dev/null
+          sha=$(jq -r '.head_sha' <<< "$run")
+          [[ "$sha" =~ ^[a-f0-9]{40}$ ]] || exit 1
+          jobs=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/actions/runs/$ROLLBACK_RUN_ID/jobs?filter=latest&per_page=100")
+          jq -e '[.[].jobs[] | select((.name == "FE production deployment" or (.name | endswith(" / FE production deployment"))) and .conclusion == "success")] | length > 0' <<< "$jobs" > /dev/null
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: Restore production build artifact
+        if: env.ROLLBACK_RUN_ID != ''
+        uses: actions/download-artifact@v7
+        with:
+          name: fe-prod-${{ steps.rollback.outputs.sha }}
+          run-id: ${{ inputs.rollback_run_id }}
+          github-token: ${{ github.token }}
+          path: fe/out
+
+      - name: Check restored static export
+        if: env.ROLLBACK_RUN_ID != ''
+        run: |
+          test -s out/index.html
+          test -s out/404.html
+          test -d out/_next/static
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: arn:aws:iam::733515672659:role/samsik-fe-prod-deploy
+          allowed-account-ids: '733515672659'
+
+      # Upload versioned assets before publishing HTML; retain old chunks.
+      - name: Upload immutable static files
+        run: |
+          aws s3 cp out/ "$PROD_BUCKET/" --recursive \
+            --exclude '*' --include '_next/static/*' \
+            --exclude '.DS_Store' --exclude '*/.DS_Store' \
+            --cache-control 'public,max-age=31536000,immutable'
+
+      # Force upload mutable files so rollback and metadata updates do not depend on mtimes.
+      - name: Publish mutable files
+        run: |
+          aws s3 cp out/ "$PROD_BUCKET/" --recursive \
+            --exclude '_next/static/*' --exclude '*.html' \
+            --exclude '.DS_Store' --exclude '*/.DS_Store' \
+            --cache-control 'no-cache'
+          aws s3 cp out/ "$PROD_BUCKET/" --recursive \
+            --exclude '*' --include '*.html' --exclude '_next/static/*' \
+            --exclude '.DS_Store' --exclude '*/.DS_Store' \
+            --cache-control 'no-cache'
+          aws s3 sync out/ "$PROD_BUCKET/" --delete \
+            --exclude '_next/static/*' \
+            --exclude '.DS_Store' --exclude '*/.DS_Store' \
+            --cache-control 'no-cache'
+
+      - name: Invalidate CloudFront cache
+        run: |
+          invalidation_id=$(aws cloudfront create-invalidation \
+            --distribution-id "$PROD_DISTRIBUTION_ID" --paths '/*' \
+            --query 'Invalidation.Id' --output text)
+          aws cloudfront wait invalidation-completed \
+            --distribution-id "$PROD_DISTRIBUTION_ID" --id "$invalidation_id"
