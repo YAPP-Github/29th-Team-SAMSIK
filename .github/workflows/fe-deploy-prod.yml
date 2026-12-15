@@ -4,6 +4,10 @@ on:
   workflow_call:
   workflow_dispatch:
     inputs:
+      verify_aws_auth_only:
+        description: Verify production AWS sign-in without deploying
+        type: boolean
+        default: false
       rollback_run_id:
         description: 'Previous successful FE production deployment run ID (empty = normal deploy)'
         required: false
@@ -27,7 +31,31 @@ jobs:
             exit 1
           fi
 
+  verify-aws-auth:
+    name: Verify production AWS authentication
+    if: ${{ inputs.verify_aws_auth_only == true }}
+    needs: validate-ref
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    steps:
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6.3.2
+        with:
+          aws-region: ap-northeast-2
+          role-to-assume: arn:aws:iam::733515672659:role/samsik-fe-prod-deploy
+          allowed-account-ids: '733515672659'
+
+      - name: Verify role and bucket access
+        run: |
+          aws sts get-caller-identity --query Arn --output text
+          aws s3api list-objects-v2 \
+            --bucket samsik-fe-prod-733515672659 \
+            --max-keys 1 --query KeyCount --output text
+
   deploy:
+    if: ${{ inputs.verify_aws_auth_only != true }}
     name: FE production deployment
     needs: validate-ref
     runs-on: ubuntu-latest
