@@ -414,7 +414,7 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 | `.github/workflows/be-deploy-prd.yml` | PRD: nginx(바뀐 경우만) → blue → green 순서 배포 |
 | `deploy/task-definition.{dev,prd}.json` | 앱 Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}` 등을 채운다 |
 | `deploy/task-definition.nginx.json` | nginx Task Definition 템플릿. DEV와 PRD가 함께 쓴다 |
-| `deploy/nginx/` | nginx 이미지(Dockerfile, 설정, `test.sh`). 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
+| `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
 - DEV는 무중단이 아니다. 앱 Task가 1개라 기존 Task를 내린 뒤 새 Task를 띄우는 동안 잠깐 끊긴다.
 - PRD는 앱 Task 2개(blue 8080, green 8081)를 하나씩 갱신한다. blue를 갱신하는 동안 nginx가 요청을 green으로 보내고, blue가 성공해야 green을 갱신한다. blue가 실패하면 green은 이전 버전으로 계속 응답한다.
@@ -447,7 +447,7 @@ nginx가 Let's Encrypt 인증서로 443에서 TLS를 종단한다. 저장소 변
 | 비어 있음 | HTTP만. 80번에서 앱으로 프록시한다 (도메인이 생기기 전) |
 | 있음 | 80번은 `https://`로 301 리다이렉트, 443에서 TLS 종단. `/nginx-health`(ECS 헬스체크)와 `/.well-known/acme-challenge/`는 80번에서 그대로 답한다 |
 
-- 발급과 갱신: nginx 컨테이너 안의 certbot(HTTP-01, webroot). 기동 직후 한 번, 이후 crond가 매일 03:17, 15:17(UTC)에 돌린다(`deploy/nginx/bin/cert-renew.sh`). 인증서가 없으면 발급, 있으면 만료 30일 전부터 갱신하고 nginx를 reload한다
+- 발급과 갱신: nginx 컨테이너 안의 certbot(HTTP-01, webroot). 기동 직후 한 번, 이후 crond가 매일 03:17, 15:17(UTC)에 돌린다(`deploy/nginx/cert.sh`). 인증서가 없으면 발급, 있으면 만료 30일 전부터 갱신하고 nginx를 reload한다
 - 인증서가 없을 때: 임시 자체 서명 인증서로 nginx를 먼저 띄우고, 발급되면 reload한다. 첫 발급이 실패해도 다음 cron에서 다시 시도한다
 - 인증서 위치: 호스트 `/opt/letsencrypt` → 컨테이너 `/etc/letsencrypt`. 재배포해도 남는다. EC2를 새로 만들면 비어 있어 다시 발급한다
 - 발급 한도: 같은 도메인에 주 5회. 처음 확인은 `BE_*_CERT_STAGING=1`(staging, 브라우저가 신뢰하지 않음)로 하고, 값을 지우고 재배포하면 실서버 인증서로 다시 받는다
@@ -462,7 +462,7 @@ nginx가 Let's Encrypt 인증서로 443에서 TLS를 종단한다. 저장소 변
 4. DEV: `BE_DEV_CERT_STAGING`을 지우고 재배포한다. 브라우저에서 `https://<도메인>/actuator/health`
 5. PRD도 같은 순서로 하고, FE의 API 주소와 `CORS_ALLOWED_ORIGINS`(https origin)를 맞춘다
 
-수동 재발급: EC2에서 `docker exec <nginx 컨테이너> /usr/local/bin/cert-renew.sh`
+수동 발급·갱신: EC2에서 `docker exec <nginx 컨테이너> cert.sh renew`
 
 실패하면 워크플로 로그의 에러 메시지, ECS 콘솔의 중지된 Task 사유, CloudWatch `/ecs/samsik-be-*`, `/ecs/samsik-nginx-*` 로그 순으로 본다.
 

@@ -1,2 +1,0 @@
-# 인증서 발급·갱신. 하루 두 번, 정각을 피한다(Let's Encrypt 권장)
-17 3,15 * * * /usr/local/bin/cert-renew.sh > /proc/1/fd/1 2>&1
