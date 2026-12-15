@@ -1,5 +1,5 @@
 # DEV와 PRD 공통 설정. 값의 근거는 be/README.md "운영" 절이다.
-# ${NGINX_ENV}만 기동 때 채워진다. $host 같은 nginx 변수는 환경변수가 아니라서 그대로 남는다.
+# HTTP 전용인지 HTTPS인지는 기동 때 tls.sh가 CERT_DOMAIN으로 정해 /etc/nginx/mode/에 쓴다.
 
 server_tokens off;
 
@@ -12,26 +12,22 @@ server {
     listen 80 default_server;
     server_name _;
 
-    # Tomcat 요청 헤더 상한(16KB)과 맞춘다. 기본 8k면 초과 요청이 JSON이 아닌 nginx HTML 400이 된다
-    large_client_header_buffers 4 16k;
-    # JSON 본문은 앱이 약 1MB로 제한한다. 업로드 API가 생기면 10m 이상으로 올린다
-    client_max_body_size 1m;
-
-    # 폼 본문은 받지 않는 API다. 스캐너 요청을 앱에 보내지 않는다 (be/AGENTS.md "API")
-    if ($content_type ~* "application/x-www-form-urlencoded") {
-        return 415;
+    # Let's Encrypt HTTP-01 검증. HTTPS로 리다이렉트하지 않는다
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/www/certbot;
+        default_type text/plain;
     }
 
-    # ECS 헬스체크용. 앱 상태와 무관하게 nginx가 살아 있는지만 본다
+    # ECS 헬스체크용. 앱 상태와 무관하게 nginx가 살아 있는지만 본다. HTTPS일 때도 80번에서 답한다
     location = /nginx-health {
         access_log off;
         default_type text/plain;
         return 200 "ok\n";
     }
 
-    include /etc/nginx/env/${NGINX_ENV}.conf;
-
-    location / {
-        include /etc/nginx/snippets/proxy.conf;
-    }
+    # HTTP 전용: 사이트 설정(snippets/site.conf), HTTPS: https 리다이렉트
+    include /etc/nginx/mode/80.conf;
 }
+
+# HTTPS: 443 server 블록, HTTP 전용: 빈 파일
+include /etc/nginx/mode/443.conf;

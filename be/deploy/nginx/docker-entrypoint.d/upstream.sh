@@ -8,6 +8,9 @@ case "${NGINX_ENV:-}" in
   *) echo "NGINX_ENV는 dev 또는 prd여야 합니다: '${NGINX_ENV:-}'" >&2; exit 1 ;;
 esac
 
+# snippets/site.conf가 포함할 환경별 설정
+ln -sf "/etc/nginx/env/${NGINX_ENV}.conf" /etc/nginx/env/active.conf
+
 if [ -z "${UPSTREAM_PORTS:-}" ]; then
   echo "UPSTREAM_PORTS가 비어 있습니다" >&2
   exit 1

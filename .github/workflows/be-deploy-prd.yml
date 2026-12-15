@@ -7,6 +7,8 @@
 #   5. 알림: 결과를 디스코드로 보낸다
 # main에서만 실행한다. 두 겹으로 막는다: 아래 job 조건, PRD 배포 Role 신뢰 정책(ref:refs/heads/main)
 # 배포 단계와 결과 판정은 .github/actions/ecs-deploy에 있다.
+# vars:    BE_PRD_CERT_DOMAIN  HTTPS 도메인. 비우면 HTTP만 쓴다 (be/README.md "HTTPS")
+#          BE_PRD_CERT_STAGING 1이면 Let's Encrypt staging에서 받는다 (처음 확인용)
 # secrets: AWS_PRD_DEPLOY_ROLE_ARN  PRD 배포 Role ARN (GitHub OIDC)
 #                                  DISCORD_WEBHOOK_DEPLOY   배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
 name: BE Deploy Prd
@@ -74,6 +76,8 @@ jobs:
             IMAGE=${{ steps.nginx-image.outputs.image }}
             ENV=prd
             UPSTREAM_PORTS=8080 8081
+            CERT_DOMAIN=${{ vars.BE_PRD_CERT_DOMAIN }}
+            CERT_STAGING=${{ vars.BE_PRD_CERT_STAGING }}
 
       - id: blue
         if: steps.nginx.outputs.result == 'success' || steps.nginx.outputs.result == 'skipped'
