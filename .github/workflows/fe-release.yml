@@ -1,6 +1,6 @@
 # FE 운영 배포 진입점: 티켓 수집·RTD 검증 → 운영 배포 → Done·태그·알림.
 #   수집·검증: release-check.yml (공용), 배포: fe-deploy-prod.yml, 마무리: release-finish.yml (공용)
-#   롤백과 인증 검증은 이 워크플로우가 아니라 fe-deploy-prod.yml을 직접 실행한다. Jira와 태그를 건드리지 않는다.
+#   롤백은 fe-rollback.yml(「FE Rollback」). Jira와 태그를 건드리지 않는다.
 # BE는 같은 모양으로 be-release.yml을 만들고 deploy job만 be-deploy-prd.yml로 바꾼다.
 # secrets(공용 워크플로우가 씀): JIRA_EMAIL, JIRA_API_TOKEN    상태 조회 (읽기 전용 토큰, read:jira-work)
 #                              JIRA_HOOK_DEPLOYED, JIRA_TOKEN_DEPLOYED    Done 전환 (Automation webhook)
@@ -36,7 +36,6 @@ jobs:
     uses: ./.github/workflows/fe-deploy-prod.yml
     permissions:
       contents: read
-      actions: read
       id-token: write
     secrets: inherit
 
