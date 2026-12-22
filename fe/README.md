@@ -38,3 +38,32 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 [AGENTS.md](./AGENTS.md)에 있다. Codex, Cursor, Copilot은 이 파일을, Claude Code는 `CLAUDE.md`를 통해 같은 파일을 읽는다.
 
 FE 전용 스킬은 `.claude/skills/`에 둔다.
+
+## Google Analytics 4
+
+개발·운영 데이터는 동일 계정(SAMSIK)의 서로 다른 GA4 속성으로 수집한다.
+
+| 환경         | 브랜치 / 실행    | GA4 속성      | GitHub Actions 변수         |
+| ------------ | ---------------- | ------------- | --------------------------- |
+| 개발         | `int` 자동 배포  | SAMSIK-DEV    | `FE_DEV_GA_MEASUREMENT_ID`  |
+| 운영         | `main` 운영 배포 | SAMSIK-PROD   | `FE_PROD_GA_MEASUREMENT_ID` |
+| 로컬 / PR CI | 기본 비활성화    | 수집하지 않음 | 없음                        |
+
+배포 시 `NEXT_PUBLIC_APP_ENV`와 `NEXT_PUBLIC_GA_MEASUREMENT_ID`를 주입한다. 두 측정 ID는 유효하고 서로 달라야 한다. 정적 빌드에 포함되므로 ID 변경 시 재빌드가 필요하다. `NODE_ENV`로 개발·운영을 판별하지 않는다.
+
+- 최초 진입과 클라이언트 라우팅 변경 시 `page_view`를 한 번씩 전송한다.
+- 쿼리 변경도 화면 이동으로 집계하되, URL의 쿼리·해시는 전송하지 않는다. 최초 referrer는 origin만, 이후에는 이전 경로만 전송한다. 페이지 제목은 고정 경로로 전송한다.
+- 속성의 향상된 측정과 자동 페이지뷰는 중복·불필요한 수집을 방지하기 위해 비활성화한다.
+- Google Signals 및 광고 개인화 전송은 비활성화한다.
+
+기능 개발자가 별도 이벤트가 필요한 경우 공통 함수를 사용한다. 아래는 사용 예시이며 실제 이벤트 정의는 기능 개발 시 합의한다.
+
+```ts
+import { trackEvent } from "@/utils/analytics";
+
+trackEvent("button_click", { button_type: "start" });
+```
+
+이벤트명은 소문자 snake_case로 작성하고, 파라미터는 사전 정의된 분류값 또는 수치만 사용한다. 이메일, 전화번호, 사용자 이름·ID, 인증 토큰, 사용자 입력값, 전체 URL 등 개인정보 또는 민감정보는 이벤트에 전달하지 않는다. 동적 경로에도 민감정보를 넣지 않는다. `page_view`는 공통 경로 추적에서만 전송하므로 개별 화면에서 직접 호출하지 않는다.
+
+개발 서버에서 GA4 개발 속성 실시간 보고서에 이벤트가 수신되는지 확인한다. 운영 배포 이후에는 운영 속성에서도 동일하게 확인한다. 운영 사용자 대상 수집 전 개인정보 처리방침 및 필요한 동의 요건을 확인한다. Discord 오류 알림은 별도 작업이다.
