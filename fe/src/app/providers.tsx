@@ -1,8 +1,8 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { useState, type ReactNode } from "react";
-import { ApiError } from "@/api/fetcher";
+import { useEffect, useState, type ReactNode } from "react";
+import { ApiError, restoreSession } from "@/api/fetcher";
 
 function createQueryClient() {
   return new QueryClient({
@@ -19,5 +19,8 @@ function createQueryClient() {
 
 export function Providers({ children }: { children: ReactNode }) {
   const [queryClient] = useState(createQueryClient);
+  useEffect(() => {
+    void restoreSession();
+  }, []);
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
-import { ApiError, fetcher } from "./fetcher.ts";
+import { ApiError, fetcher, refreshSession } from "./fetcher.ts";
+import { getAccessToken, getSession, signIn, signOut } from "./session.ts";
 
 const respond = (body: string | null, init: ResponseInit) =>
   mock.method(globalThis, "fetch", async () => new Response(body, init));
@@ -86,4 +87,73 @@ test("호출한 쪽이 취소하면 ApiError로 바꾸지 않고 AbortError를 �
   await assert.rejects(fetcher("/members", { signal: AbortSignal.abort() }), {
     name: "AbortError",
   });
+});
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+const member = { id: "1", provider: "KAKAO", nickname: "a", profileImageUrl: null } as const;
+const auth = (accessToken: string) => json({ accessToken, expiresIn: 1800, member });
+const problem = (status: number, code: string) => json({ code, detail: code }, status);
+
+/** 경로별로 응답을 정하는 서버. 받은 요청을 기록한다 */
+function server(routes: Record<string, () => Response | Promise<Response>>) {
+  return mock.method(globalThis, "fetch", async (url: string) => routes[new URL(url).pathname]!())
+    .mock;
+}
+const headerOf = (call: { arguments: unknown[] }, name: string) =>
+  (call.arguments[1] as RequestInit).headers instanceof Headers
+    ? ((call.arguments[1] as RequestInit).headers as Headers).get(name)
+    : null;
+
+test("API 요청에는 Bearer를, /auth/ 요청에는 쿠키와 CSRF 헤더를 붙인다", async () => {
+  signIn({ accessToken: "a1", expiresIn: 1800, member });
+  const calls = server({
+    "/members": () => json({}),
+    "/auth/logout": () => new Response(null, { status: 204 }),
+  });
+  await fetcher("/members");
+  await fetcher("/auth/logout", { method: "POST" });
+
+  assert.equal(headerOf(calls.calls[0], "Authorization"), "Bearer a1");
+  assert.equal(headerOf(calls.calls[1], "Authorization"), null);
+  assert.equal(headerOf(calls.calls[1], "X-Requested-With"), "nugett");
+  assert.equal((calls.calls[1].arguments[1] as RequestInit).credentials, "include");
+});
+
+test("만료된 토큰은 refresh 한 번으로 새로 받아 각 요청을 다시 보낸다", async () => {
+  signIn({ accessToken: "old", expiresIn: 1800, member });
+  let refreshes = 0;
+  // 실제 서버처럼 요청에 실린 Authorization 값으로 만료를 판단한다
+  mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    if (new URL(url).pathname === "/auth/refresh") return (refreshes++, auth("new"));
+    return new Headers(init.headers).get("Authorization") === "Bearer new"
+      ? json({ ok: true })
+      : problem(401, "AUTH_TOKEN_EXPIRED");
+  });
+
+  const results = await Promise.all([fetcher("/members"), fetcher("/members")]);
+  assert.deepEqual(results, [{ ok: true }, { ok: true }]);
+  assert.equal(refreshes, 1);
+  assert.equal(getAccessToken(), "new");
+});
+
+test("refresh가 401이면 비회원이 되고, 503이면 로그인 상태를 지킨다", async () => {
+  signIn({ accessToken: "t", expiresIn: 1800, member });
+  server({ "/auth/refresh": () => problem(503, "SERVICE_UNAVAILABLE") });
+  await assert.rejects(refreshSession(), { status: 503 });
+  assert.equal(getSession().status, "member");
+
+  server({ "/auth/refresh": () => problem(401, "AUTH_REFRESH_REUSED") });
+  await assert.rejects(refreshSession(), { code: "AUTH_REFRESH_REUSED" });
+  assert.equal(getSession().status, "guest");
+  assert.equal(getAccessToken(), null);
+});
+
+test("위조·폐기된 토큰(AUTH_TOKEN_INVALID)은 refresh 없이 비회원이 된다", async () => {
+  signIn({ accessToken: "bad", expiresIn: 1800, member });
+  const calls = server({ "/members": () => problem(401, "AUTH_TOKEN_INVALID") });
+  await assert.rejects(fetcher("/members"), { code: "AUTH_TOKEN_INVALID" });
+  assert.equal(calls.callCount(), 1);
+  assert.equal(getSession().status, "guest");
+  signOut();
 });

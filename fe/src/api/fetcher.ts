@@ -1,4 +1,5 @@
-import type { ErrorResponse } from "./generated/model";
+import type { AuthResponse, ErrorResponse } from "./generated/model";
+import { getAccessToken, getSession, signIn, signOut } from "./session.ts";
 
 /** BE의 처리 상한(10초)보다 길게 두어, 서버가 보낸 오류를 먼저 받는다 */
 const TIMEOUT_MS = 15_000;
@@ -44,8 +45,10 @@ function parseBody(text: string, contentType: string | null): unknown {
   }
 }
 
-/** 모든 API 요청이 지나는 함수. 화면에서는 직접 부르지 않고 생성된 훅을 쓴다 */
-export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
+/** refresh 쿠키(Path=/auth)를 쓰는 경로. BE의 CSRF 검사가 사용자 지정 헤더를 요구한다 */
+const AUTH_PATH = "/auth/";
+
+async function request<T>(url: string, init?: RequestInit, token?: string | null): Promise<T> {
   const baseUrl = process.env.NEXT_PUBLIC_API_BASE_URL;
   if (!baseUrl) throw new Error("NEXT_PUBLIC_API_BASE_URL이 설정되지 않았습니다.");
 
@@ -63,7 +66,16 @@ export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response;
   let text: string;
   try {
-    res = await fetch(baseUrl + url, { ...init, signal: controller.signal });
+    const headers = new Headers(init?.headers);
+    const isAuth = url.startsWith(AUTH_PATH);
+    if (isAuth) headers.set("X-Requested-With", "nugett");
+    else if (token) headers.set("Authorization", `Bearer ${token}`);
+    res = await fetch(baseUrl + url, {
+      ...init,
+      headers,
+      credentials: isAuth ? "include" : init?.credentials,
+      signal: controller.signal,
+    });
     text = await res.text();
   } catch (e) {
     if (caller?.aborted) throw e;
@@ -82,4 +94,61 @@ export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
     );
   }
   return body as T;
+}
+
+let refreshing: Promise<void> | null = null;
+
+/**
+ * refresh 쿠키로 새 Access Token을 받는다. 동시에 여러 번 불러도 요청은 하나만 보낸다.
+ * refresh 토큰은 쓸 때마다 바뀌고 이전 값을 다시 쓰면 BE가 로그인 전체를 끊으므로,
+ * 다른 탭과도 Web Locks로 차례를 지킨다. 뒤 탭은 앞 탭이 바꿔 둔 쿠키로 요청한다.
+ */
+export function refreshSession(): Promise<void> {
+  refreshing ??= withLock(async () => {
+    const before = getAccessToken();
+    try {
+      signIn(await request<AuthResponse>("/auth/refresh", { method: "POST" }));
+    } catch (e) {
+      // 401만 로그아웃이다. 503(토큰 저장소 장애)과 네트워크 오류는 쿠키가 남아 있어 다시 시도할 수 있다.
+      // 그 사이 로그인으로 토큰이 바뀌었으면 이 실패는 이미 지난 일이라 무시한다
+      if (e instanceof ApiError && e.status === 401 && getAccessToken() === before) signOut();
+      throw e;
+    }
+  }).finally(() => {
+    refreshing = null;
+  });
+  return refreshing;
+}
+
+async function withLock(task: () => Promise<void>): Promise<void> {
+  if (typeof navigator === "undefined" || !navigator.locks) return task();
+  await navigator.locks.request("nugett-refresh", task);
+}
+
+/** 앱 시작 때 한 번 불러 로그인 상태를 복원한다 */
+export async function restoreSession() {
+  try {
+    await refreshSession();
+  } catch {
+    // shortcut: 503·네트워크 오류도 비회원으로 보여준다. 다시 시도 화면이 필요해지면 상태를 따로 둔다
+    if (getSession().status === "loading") signOut();
+  }
+}
+
+/** 모든 API 요청이 지나는 함수. 화면에서는 직접 부르지 않고 생성된 훅을 쓴다 */
+export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = getAccessToken();
+  try {
+    return await request<T>(url, init, token);
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 401 || url.startsWith(AUTH_PATH)) throw e;
+    if (e.code !== "AUTH_TOKEN_EXPIRED") {
+      // 위조·폐기된 토큰이면 다시 받아도 소용없다
+      if (token && e.code === "AUTH_TOKEN_INVALID") signOut();
+      throw e;
+    }
+    // 기다리는 사이 다른 요청이 이미 새 토큰을 받았으면 그것으로 다시 보낸다
+    if (getAccessToken() === token) await refreshSession();
+    return request<T>(url, init, getAccessToken());
+  }
 }
