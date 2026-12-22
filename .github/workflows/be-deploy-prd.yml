@@ -4,17 +4,21 @@
 #      앱보다 먼저 두어 nginx가 실패하면 앱을 건드리지 않고 멈춘다
 #   3. blue 배포(8080): 그동안 nginx가 요청을 green(8081)으로 보낸다
 #   4. green 배포(8081): blue가 성공했을 때만. blue가 실패하면 green은 이전 버전으로 계속 응답한다
-#   5. 알림: 결과를 디스코드로 보낸다
+#   5. 결과 정리: 서비스별 결과 줄을 출력한다. 디스코드 알림은 be-release.yml의 마무리(release-finish.yml)가 티켓 목록과 함께 한 번 보낸다
+# 직접 실행하지 않는다. be-release.yml(티켓 검증 → 배포 → 마무리)이 호출한다.
 # main에서만 실행한다. 두 겹으로 막는다: 아래 job 조건, PRD 배포 Role 신뢰 정책(ref:refs/heads/main)
 # 배포 단계와 결과 판정은 .github/actions/ecs-deploy에 있다.
 # vars:    BE_PRD_CERT_DOMAIN  HTTPS 도메인. 비우면 HTTP만 쓴다 (be/README.md "HTTPS")
 #          BE_PRD_CERT_STAGING 1이면 Let's Encrypt staging에서 받는다 (처음 확인용)
 # secrets: AWS_PRD_DEPLOY_ROLE_ARN  PRD 배포 Role ARN (GitHub OIDC)
-#                                  DISCORD_WEBHOOK_DEPLOY   배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
 name: BE Deploy Prd
 
 on:
-  workflow_dispatch:
+  workflow_call:
+    outputs:
+      details:
+        description: 서비스별 결과 줄 (release-finish.yml의 details로 넘긴다)
+        value: ${{ jobs.deploy.outputs.details }}
 
 concurrency:
   group: be-deploy-prd
@@ -33,6 +37,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
+    outputs:
+      details: ${{ steps.results.outputs.lines }}
     steps:
       - uses: actions/checkout@v7
 
@@ -113,12 +119,13 @@ jobs:
             case "$r" in success | skipped) ;; *) echo "::error::배포 실패 (nginx: $NGINX, blue: ${BLUE:-진행 안 함}, green: ${GREEN:-진행 안 함})"; exit 1 ;; esac
           done
 
-      - name: Notify Discord
+      # 웹훅을 넘기지 않아 보내지 않고 결과 줄만 만든다
+      - name: Format results
+        id: results
         if: always()
         continue-on-error: true
         uses: ./.github/actions/deploy-notify
         with:
-          webhook-url: ${{ secrets.DISCORD_WEBHOOK_DEPLOY }}
           title: BE PRD 배포
           job-status: ${{ job.status }}
           image: ${{ steps.app-image.outputs.image }}

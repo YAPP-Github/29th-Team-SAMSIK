@@ -25,6 +25,11 @@ on:
         description: 'needs.deploy.result (success | failure | cancelled | skipped)'
         required: true
         type: string
+      details:
+        description: '배포 워크플로우가 낸 결과 줄 (BE 서비스별 결과 등). 디스코드 메시지 제목 아래에 붙인다'
+        required: false
+        type: string
+        default: ''
     secrets:
       JIRA_EMAIL:
         required: false
@@ -51,6 +56,7 @@ jobs:
       KEYS: ${{ inputs.keys }}
       FROM_REF: ${{ inputs.from-ref }}
       DEPLOY_RESULT: ${{ inputs.deploy-result }}
+      DETAILS: ${{ inputs.details }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Request Done
@@ -143,12 +149,13 @@ jobs:
 
           # 디스코드 제한은 2000자. 여유를 두고 1900자를 넘으면 목록을 자른다
           MESSAGE=$(jq -nr --arg heading "$HEADING" --arg keys "$KEYS" --argjson titles "$ISSUES" \
-            --arg footer "$FOOTER" --arg url "$RUN_URL" '
+            --arg details "$DETAILS" --arg footer "$FOOTER" --arg url "$RUN_URL" '
             ($keys | [splits(" +")] | map(select(. != "")) | map("- \(.) \($titles[.] // "")" | rtrimstr(" "))) as $lines
             | ($lines | length) as $total
             | first(
                 range($total; -1; -1) as $n
                 | ["**\($heading)**"]
+                  + ($details | rtrimstr("\n") | if . == "" then [] else [., "티켓"] end)
                   + (if $total == 0 then ["티켓 없음"] else $lines[:$n] end)
                   + (if $n < $total then ["외 \($total - $n)개"] else [] end)
                   + [$footer, $url]
@@ -181,6 +188,7 @@ jobs:
           {
             echo "### 배포 마무리"
             echo "- 배포 결과: $DEPLOY_RESULT"
+            if [ -n "$DETAILS" ]; then printf '%s\n' "$DETAILS"; fi
             echo "- 배포 범위: \`${FROM_REF:-전체 기록}\` → \`${GITHUB_SHA:0:7}\`"
             echo "- Done 요청한 티켓: $DONE"
             echo "- 태그: ${TAG:-없음}"
