@@ -417,6 +417,7 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 | `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
 - DEV는 무중단이 아니다. 앱 Task가 1개라 기존 Task를 내린 뒤 새 Task를 띄우는 동안 잠깐 끊긴다.
+- DEV Redis는 앱과 같은 Task에서 뜬다. 데이터는 서버 디스크(`/opt/samsik-redis`)에 저장해 재배포해도 남는다.
 - PRD는 앱 Task 2개(blue 8080, green 8081)를 하나씩 갱신한다. blue를 갱신하는 동안 nginx가 요청을 green으로 보내고, blue가 성공해야 green을 갱신한다. blue가 실패하면 green은 이전 버전으로 계속 응답한다.
 - nginx를 재배포하는 동안은 DEV와 PRD 모두 80, 443번 포트가 잠깐 끊긴다. nginx 폴더가 바뀌지 않은 커밋은 nginx 배포를 건너뛴다.
 - 새 Task가 헬스체크를 계속 실패하면 Circuit Breaker가 이전 리비전으로 되돌리고 워크플로는 실패한다. 되돌릴 리비전이 없으면 수동 복구가 필요하다.
