@@ -100,17 +100,17 @@ let refreshing: Promise<void> | null = null;
 
 /**
  * refresh 쿠키로 새 Access Token을 받는다. 동시에 여러 번 불러도 요청은 하나만 보낸다.
- * refresh 토큰은 쓸 때마다 바뀌고 이전 값을 다시 쓰면 BE가 로그인 전체를 끊으므로,
- * 다른 탭과도 Web Locks로 차례를 지킨다. 뒤 탭은 앞 탭이 바꿔 둔 쿠키로 요청한다.
+ * 다른 탭과는 withAuthLock으로 차례를 지킨다. 뒤 탭은 앞 탭이 바꿔 둔 쿠키로 요청한다.
  */
 export function refreshSession(): Promise<void> {
-  refreshing ??= withLock(async () => {
+  refreshing ??= withAuthLock(async () => {
     const before = getAccessToken();
     try {
-      signIn(await request<AuthResponse>("/auth/refresh", { method: "POST" }));
+      const auth = await request<AuthResponse>("/auth/refresh", { method: "POST" });
+      // 기다리는 사이 로그인·로그아웃으로 토큰이 바뀌었으면 이 응답은 지난 일이라 버린다
+      if (getAccessToken() === before) signIn(auth);
     } catch (e) {
-      // 401만 로그아웃이다. 503(토큰 저장소 장애)과 네트워크 오류는 쿠키가 남아 있어 다시 시도할 수 있다.
-      // 그 사이 로그인으로 토큰이 바뀌었으면 이 실패는 이미 지난 일이라 무시한다
+      // 401만 로그아웃이다. 503(토큰 저장소 장애)과 네트워크 오류는 쿠키가 남아 있어 다시 시도할 수 있다
       if (e instanceof ApiError && e.status === 401 && getAccessToken() === before) signOut();
       throw e;
     }
@@ -120,9 +120,14 @@ export function refreshSession(): Promise<void> {
   return refreshing;
 }
 
-async function withLock(task: () => Promise<void>): Promise<void> {
+/**
+ * refresh 쿠키를 바꾸는 요청(로그인, refresh, 로그아웃)은 모든 탭에서 하나씩 보낸다.
+ * refresh 토큰은 쓸 때마다 바뀌고 이전 값을 다시 쓰면 BE가 로그인 전체를 끊는다.
+ * 또 refresh 실패 응답은 쿠키를 지우므로, 늦게 도착하면 방금 로그인해 받은 쿠키를 지운다.
+ */
+async function withAuthLock<T>(task: () => Promise<T>): Promise<T> {
   if (typeof navigator === "undefined" || !navigator.locks) return task();
-  await navigator.locks.request("nugett-refresh", task);
+  return await navigator.locks.request("nugett-auth", task);
 }
 
 /** 앱 시작 때 한 번 불러 로그인 상태를 복원한다 */
@@ -137,14 +142,15 @@ export async function restoreSession() {
 
 /** 모든 API 요청이 지나는 함수. 화면에서는 직접 부르지 않고 생성된 훅을 쓴다 */
 export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
+  if (url.startsWith(AUTH_PATH)) return withAuthLock(() => request<T>(url, init));
   const token = getAccessToken();
   try {
     return await request<T>(url, init, token);
   } catch (e) {
-    if (!(e instanceof ApiError) || e.status !== 401 || url.startsWith(AUTH_PATH)) throw e;
+    if (!(e instanceof ApiError) || e.status !== 401) throw e;
     if (e.code !== "AUTH_TOKEN_EXPIRED") {
-      // 위조·폐기된 토큰이면 다시 받아도 소용없다
-      if (token && e.code === "AUTH_TOKEN_INVALID") signOut();
+      // 위조·폐기된 토큰이면 다시 받아도 소용없다. 그 사이 새로 로그인했으면 새 토큰은 두고 간다
+      if (token && e.code === "AUTH_TOKEN_INVALID" && getAccessToken() === token) signOut();
       throw e;
     }
     // 기다리는 사이 다른 요청이 이미 새 토큰을 받았으면 그것으로 다시 보낸다

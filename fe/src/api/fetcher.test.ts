@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, mock, test } from "node:test";
 import { ApiError, fetcher, refreshSession } from "./fetcher.ts";
-import { getAccessToken, getSession, signIn } from "./session.ts";
+import { getAccessToken, getSession, signIn, signOut } from "./session.ts";
 
 const respond = (body: string | null, init: ResponseInit) =>
   mock.method(globalThis, "fetch", async () => new Response(body, init));
@@ -167,4 +167,63 @@ test("인증 정보가 무효하면 연장을 시도하지 않고 로그아웃�
   await assert.rejects(fetcher("/members"), { code: "AUTH_TOKEN_INVALID" });
   assert.equal(calls.callCount(), 1);
   assert.equal(getSession().status, "guest");
+});
+
+/** 응답을 테스트가 정할 때까지 붙잡아 두는 서버. 경로별로 받은 요청을 기록한다 */
+function heldServer() {
+  const pending: { path: string; respond: (res: Response) => void }[] = [];
+  mock.method(
+    globalThis,
+    "fetch",
+    (url: string) =>
+      new Promise<Response>((respond) => pending.push({ path: new URL(url).pathname, respond })),
+  );
+  const take = (path: string) => {
+    const i = pending.findIndex((p) => p.path === path);
+    assert.notEqual(i, -1, `${path} 요청이 아직 없다`);
+    return pending.splice(i, 1)[0];
+  };
+  return { pending, take };
+}
+const settle = () => new Promise((r) => setTimeout(r, 10));
+
+test("로그인이 끝나기 전에는 로그인 연장을 보내지 않는다", async () => {
+  signOut();
+  const server = heldServer();
+  const login = fetcher("/auth/kakao/login", { method: "POST" });
+  const refresh = refreshSession().catch(() => {});
+  await settle();
+  assert.deepEqual(
+    server.pending.map((p) => p.path),
+    ["/auth/kakao/login"],
+  );
+
+  server.take("/auth/kakao/login").respond(auth("logged-in"));
+  await login;
+  await settle();
+  server.take("/auth/refresh").respond(auth("refreshed"));
+  await refresh;
+});
+
+test("로그아웃한 뒤 도착한 연장 응답은 로그인 상태를 되살리지 않는다", async () => {
+  signIn({ accessToken: "t", expiresIn: 1800, member });
+  const server = heldServer();
+  const refresh = refreshSession();
+  await settle();
+  signOut();
+  server.take("/auth/refresh").respond(auth("late"));
+  await refresh;
+  assert.equal(getSession().status, "guest");
+  assert.equal(getAccessToken(), null);
+});
+
+test("새로 로그인한 뒤 도착한 무효 응답은 새 로그인을 지우지 않는다", async () => {
+  signIn({ accessToken: "old", expiresIn: 1800, member });
+  const server = heldServer();
+  const request = fetcher("/members");
+  await settle();
+  signIn({ accessToken: "new", expiresIn: 1800, member });
+  server.take("/members").respond(problem(401, "AUTH_TOKEN_INVALID"));
+  await assert.rejects(request, { code: "AUTH_TOKEN_INVALID" });
+  assert.equal(getAccessToken(), "new");
 });

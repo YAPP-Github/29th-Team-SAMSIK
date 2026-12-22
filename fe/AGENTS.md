@@ -75,7 +75,7 @@ src/
 
 ## 테스트 기준
 
-테스트는 누군가 깰 만한 동작을 지키는 장치다. 지키는 동작이 없는 테스트는 고칠 거리만 늘린다. 근거는 Khorikov, _Unit Testing Principles, Practices, and Patterns_ (3장 테스트 이름, 4장 리팩터링 내성).
+테스트는 누군가 깰 만한 동작을 지키는 장치다. 지키는 동작이 없는 테스트는 고칠 거리만 늘린다. 이름과 범위 규칙은 [Khorikov, Unit Testing Principles, Practices, and Patterns](https://www.manning.com/books/unit-testing)(3장 테스트 이름, 4장 리팩터링 내성)를 따르고, 코드값을 Arrange에 두는 것과 깨졌을 때의 판단 순서는 팀이 덧붙였다.
 
 ### 이름: 동작으로 쓴다
 
