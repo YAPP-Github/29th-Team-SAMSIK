@@ -19,6 +19,8 @@ import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -29,6 +31,26 @@ import kotlin.test.assertTrue
 private class ChainConfig {
     @Bean
     fun jsonMapper(): JsonMapper = JsonMapper.builder().build()
+
+    @Bean
+    fun jwtProvider(): JwtProvider =
+        JwtProvider(
+            AuthProperties(
+                jwt =
+                    AuthProperties.Jwt(
+                        "test-jwt-secret-0123456789abcdef0123456789",
+                        Duration.ofMinutes(30),
+                    ),
+                refresh =
+                    AuthProperties.Refresh(
+                        Duration.ofDays(14),
+                        cookieSecure = true,
+                        cookieSameSite = "Lax",
+                    ),
+                kakao = AuthProperties.Kakao("", "", emptyList(), "", "", ""),
+            ),
+            Clock.systemUTC(),
+        )
 }
 
 @OpenApiTest

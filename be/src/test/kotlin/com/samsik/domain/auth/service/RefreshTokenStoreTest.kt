@@ -1,0 +1,104 @@
+package com.samsik.domain.auth.service
+
+import com.samsik.IntegrationTest
+import com.samsik.domain.auth.service.RefreshTokenStore.RotateResult
+import com.samsik.global.security.AuthProvider
+import com.samsik.global.security.AuthUser
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.data.redis.core.StringRedisTemplate
+import java.security.MessageDigest
+import java.time.Duration
+import java.util.Base64
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+
+@IntegrationTest
+class RefreshTokenStoreTest(
+    @Autowired private val store: RefreshTokenStore,
+    @Autowired private val redis: StringRedisTemplate,
+) {
+    private fun newUser() = AuthUser(AuthProvider.KAKAO, "user-${UUID.randomUUID()}", "테스터", null)
+
+    private fun sha256(token: String) =
+        Base64.getUrlEncoder().withoutPadding().encodeToString(
+            MessageDigest.getInstance("SHA-256").digest(token.toByteArray()),
+        )
+
+    @Test
+    fun `rotate는 같은 사용자로 새 토큰을 주고, 새 토큰으로 다시 rotate할 수 있다`() {
+        val user = newUser()
+        val issued = store.issue(user)
+
+        val rotated = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+        assertEquals(user, rotated.user)
+        assertNotEquals(issued.token, rotated.token)
+        assertIs<RotateResult.Rotated>(store.rotate(rotated.token))
+    }
+
+    @Test
+    fun `이미 쓴 토큰이 다시 오면 Reused이고 같은 family의 최신 토큰도 폐기된다`() {
+        val issued = store.issue(newUser())
+        val rotated = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+
+        assertEquals(RotateResult.Reused, store.rotate(issued.token))
+        assertEquals(RotateResult.NotFound, store.rotate(rotated.token))
+    }
+
+    @Test
+    fun `재사용 탐지는 다른 로그인(family)의 토큰을 건드리지 않는다`() {
+        val user = newUser()
+        val first = store.issue(user)
+        val second = store.issue(user)
+        store.rotate(first.token)
+
+        assertEquals(RotateResult.Reused, store.rotate(first.token))
+        assertIs<RotateResult.Rotated>(store.rotate(second.token))
+    }
+
+    @Test
+    fun `모르는 토큰은 NotFound다`() {
+        assertEquals(RotateResult.NotFound, store.rotate("unknown-${UUID.randomUUID()}"))
+    }
+
+    @Test
+    fun `revoke하면 그 토큰은 더 쓸 수 없다`() {
+        val issued = store.issue(newUser())
+        store.revoke(issued.token)
+        assertEquals(RotateResult.NotFound, store.rotate(issued.token))
+    }
+
+    @Test
+    fun `같은 토큰으로 동시에 rotate해도 하나만 성공한다`() {
+        val issued = store.issue(newUser())
+        val pool = Executors.newFixedThreadPool(8)
+        val results =
+            try {
+                pool.invokeAll(List(8) { Callable { store.rotate(issued.token) } }).map { it.get() }
+            } finally {
+                pool.shutdown()
+            }
+        assertEquals(1, results.count { it is RotateResult.Rotated }, results.toString())
+    }
+
+    @Test
+    fun `Redis에는 원문이 아니라 해시를 키로 두고 14일 안의 TTL을 건다`() {
+        val issued = store.issue(newUser())
+        val key = "auth:rt:${sha256(issued.token)}"
+
+        assertTrue(redis.hasKey(key), key)
+        assertFalse(redis.hasKey("auth:rt:${issued.token}"))
+        assertEquals(Duration.ofDays(14), issued.maxAge)
+        val ttl = redis.getExpire(key)
+        assertTrue(
+            ttl in (Duration.ofDays(14).seconds - 60)..Duration.ofDays(14).seconds,
+            "ttl=$ttl",
+        )
+    }
+}

@@ -2,9 +2,257 @@ openapi: 3.1.0
 info:
   title: SAMSIK API
   version: v1
-paths: {}
+security:
+- bearerAuth: []
+paths:
+  /auth/kakao/login:
+    post:
+      description: "X-Requested-With: nugett 헤더가 필요하다. Refresh Token은 HttpOnly 쿠키로\
+        \ 내려간다."
+      operationId: loginWithKakao
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialLoginRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: OK
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "VALIDATION_FAILED, AUTH_REDIRECT_URI_NOT_ALLOWED"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_OAUTH_CODE_INVALID, AUTH_OAUTH_ID_TOKEN_INVALID"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_CSRF_REJECTED: Origin 또는 X-Requested-With 헤더 오류"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 서버 오류
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "502":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_OAUTH_UNAVAILABLE: 카카오 응답 오류"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "SERVICE_UNAVAILABLE: 토큰 저장소 일시 장애"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+      security: []
+      summary: 카카오 로그인
+      tags:
+      - auth
+  /auth/logout:
+    post:
+      description: "X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 폐기하고 지운다\
+        . 쿠키가 없어도 204를 준다."
+      operationId: logout
+      responses:
+        "204":
+          description: No Content
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_CSRF_REJECTED: Origin 또는 X-Requested-With 헤더 오류"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 서버 오류
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "SERVICE_UNAVAILABLE: 토큰 저장소 일시 장애"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+      security: []
+      summary: 로그아웃
+      tags:
+      - auth
+  /auth/refresh:
+    post:
+      description: "X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 읽고 새 쿠키로\
+        \ 교체한다. 동시에 두 번 보내면 로그아웃된다."
+      operationId: refreshAccessToken
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthResponse"
+          description: OK
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "401":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_REFRESH_INVALID, AUTH_REFRESH_REUSED"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "403":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "AUTH_CSRF_REJECTED: Origin 또는 X-Requested-With 헤더 오류"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "500":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 서버 오류
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "503":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: "SERVICE_UNAVAILABLE: 토큰 저장소 일시 장애"
+          headers:
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+      security: []
+      summary: Access Token 재발급
+      tags:
+      - auth
 components:
   schemas:
+    AuthMemberResponse:
+      type: object
+      properties:
+        id:
+          type: string
+        nickname:
+          type:
+          - string
+          - "null"
+        profileImageUrl:
+          type:
+          - string
+          - "null"
+        provider:
+          $ref: "#/components/schemas/AuthProvider"
+      required:
+      - id
+      - nickname
+      - profileImageUrl
+      - provider
+    AuthProvider:
+      type: string
+      enum:
+      - KAKAO
+    AuthResponse:
+      type: object
+      properties:
+        accessToken:
+          type: string
+        expiresIn:
+          type: integer
+          format: int64
+        member:
+          $ref: "#/components/schemas/AuthMemberResponse"
+      required:
+      - accessToken
+      - expiresIn
+      - member
     ErrorResponse:
       type: object
       description: RFC 9457 Problem Details
@@ -51,3 +299,29 @@ components:
       - code
       - field
       - message
+    SocialLoginRequest:
+      type: object
+      properties:
+        code:
+          type: string
+          minLength: 1
+        codeVerifier:
+          type: string
+          minLength: 1
+          pattern: "^[A-Za-z0-9\\-._~]{43,128}$"
+        nonce:
+          type: string
+          minLength: 1
+        redirectUri:
+          type: string
+          minLength: 1
+      required:
+      - code
+      - codeVerifier
+      - nonce
+      - redirectUri
+  securitySchemes:
+    bearerAuth:
+      bearerFormat: JWT
+      scheme: bearer
+      type: http
