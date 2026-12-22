@@ -53,13 +53,16 @@ function initAnalytics() {
     window.dataLayer?.push(arguments);
   };
 
-  window.gtag("js", new Date());
-  window.gtag("config", measurementId, {
-    send_page_view: false,
+  // Set global defaults before initialization so the Google tag cannot send
+  // its default page_view with an unsanitized URL.
+  window.gtag("set", "send_page_view", false);
+  window.gtag("set", {
     allow_google_signals: false,
     allow_ad_personalization_signals: false,
     ...getPageContext(),
   });
+  window.gtag("js", new Date());
+  window.gtag("config", measurementId);
 
   const script = document.createElement("script");
   script.async = true;
