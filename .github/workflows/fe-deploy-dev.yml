@@ -34,7 +34,15 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build and check static export
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ${{ vars.FE_DEV_API_BASE_URL }}
+          NEXT_PUBLIC_KAKAO_CLIENT_ID: ${{ vars.FE_DEV_KAKAO_CLIENT_ID }}
         run: |
+          # 빌드 때 코드에 박히는 값이라, 빠지면 빌드는 통과해도 배포된 화면의 API 호출과 카카오 로그인이 실패한다
+          if [[ -z "$NEXT_PUBLIC_API_BASE_URL" || -z "$NEXT_PUBLIC_KAKAO_CLIENT_ID" ]]; then
+            echo "::error::Configure FE_DEV_API_BASE_URL and FE_DEV_KAKAO_CLIENT_ID variables."
+            exit 1
+          fi
           pnpm build
           test -s out/index.html
           test -s out/404.html
