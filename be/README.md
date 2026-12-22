@@ -450,7 +450,7 @@ nginx가 Let's Encrypt 인증서로 443에서 TLS를 종단한다. 저장소 변
 - 발급과 갱신: nginx 컨테이너 안의 certbot(HTTP-01, webroot). 기동 직후 한 번, 이후 crond가 매일 03:17, 15:17(UTC)에 돌린다(`deploy/nginx/cert.sh`). 인증서가 없으면 발급, 있으면 만료 30일 전부터 갱신하고 nginx를 reload한다
 - 인증서가 없을 때: 임시 자체 서명 인증서로 nginx를 먼저 띄우고, 발급되면 reload한다. 첫 발급이 실패해도 다음 cron에서 다시 시도한다
 - 인증서 위치: 호스트 `/opt/letsencrypt` → 컨테이너 `/etc/letsencrypt`. 재배포해도 남는다. EC2를 새로 만들면 비어 있어 다시 발급한다
-- 발급 한도: 같은 도메인에 주 5회. 처음 확인은 `BE_*_CERT_STAGING=1`(staging, 브라우저가 신뢰하지 않음)로 하고, 값을 지우고 재배포하면 실서버 인증서로 다시 받는다
+- 발급 한도: 같은 도메인에 주 5회. 처음 확인은 `BE_*_CERT_STAGING=1`(staging, 브라우저가 신뢰하지 않음)로 하고(빈 값과 `1`만 받는다. `true` 같은 값은 기동 실패), 값을 지우고 재배포하면 실서버 인증서로 다시 받는다
 - 로그: 발급·갱신 결과는 `/ecs/samsik-nginx-*`에 `cert:`로 시작하는 줄로 남는다. Let's Encrypt는 만료 알림 메일을 보내지 않으므로 실패 줄(`cert: 발급 실패`)을 감시한다
 - 이메일은 등록하지 않는다(`--register-unsafely-without-email`)
 

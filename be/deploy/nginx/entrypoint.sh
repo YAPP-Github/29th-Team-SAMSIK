@@ -4,7 +4,7 @@
 #   NGINX_ENV       dev | prd. prd면 conf/prd.conf(문서·actuator 차단)를 포함한다
 #   UPSTREAM_PORTS  앱 컨테이너의 호스트 포트, 공백 구분. DEV "8080", PRD "8080 8081"
 #   CERT_DOMAIN     비어 있으면 HTTP만(conf/http.conf). 있으면 HTTPS(conf/https.conf)와 Let's Encrypt
-#   CERT_STAGING    1이면 Let's Encrypt staging에서 받는다
+#   CERT_STAGING    1이면 Let's Encrypt staging에서 받는다. 빈 값과 1만 받는다
 #   CERT_SKIP_ISSUE 1이면 발급을 시도하지 않는다 (test.sh 전용)
 set -eu
 
@@ -31,6 +31,12 @@ esac
   done
   echo "}"
 } > /etc/nginx/conf.d/upstream.conf
+
+# true, yes 같은 값을 조용히 실서버 발급으로 처리하지 않는다 (staging 확인 단계에서 실수하기 쉽다)
+case "${CERT_STAGING:-}" in
+  '' | 1) ;;
+  *) echo "CERT_STAGING은 비우거나 1이어야 합니다: '${CERT_STAGING}'" >&2; exit 1 ;;
+esac
 
 # 3. HTTP 전용 / HTTPS
 if [ -z "${CERT_DOMAIN:-}" ]; then

@@ -18,11 +18,24 @@ check prd "8080 8081" ""
 check dev "8080" "$domain"
 check prd "8080 8081" "$domain"
 
-echo "잘못된 CERT_DOMAIN은 기동하지 않는다"
-if docker run --rm -e NGINX_ENV=dev -e UPSTREAM_PORTS=8080 -e CERT_DOMAIN='bad domain' "$image" nginx -t; then
-  echo "실패: 잘못된 CERT_DOMAIN으로 기동했다" >&2
-  exit 1
-fi
+# 잘못된 값이면 nginx를 띄우지 않아야 ECS 배포가 실패로 판정된다
+reject() { # 설명, 환경변수...
+  local name="$1"; shift
+  echo "기동하지 않아야 함: $name"
+  if docker run --rm -e NGINX_ENV=dev -e UPSTREAM_PORTS=8080 -e CERT_SKIP_ISSUE=1 "$@" "$image" nginx -t; then
+    echo "실패: $name 값으로 기동했다" >&2
+    exit 1
+  fi
+}
+reject "CERT_DOMAIN 공백" -e CERT_DOMAIN='bad domain'
+reject "CERT_STAGING=true" -e CERT_DOMAIN="$domain" -e CERT_STAGING=true
+reject "CERT_STAGING=yes" -e CERT_DOMAIN="$domain" -e CERT_STAGING=yes
+check_staging_ok() {
+  echo "CERT_STAGING=1은 기동한다"
+  docker run --rm -e NGINX_ENV=dev -e UPSTREAM_PORTS=8080 -e CERT_SKIP_ISSUE=1 \
+    -e CERT_DOMAIN="$domain" -e CERT_STAGING=1 "$image" nginx -t
+}
+check_staging_ok
 
 # 띄워서 응답을 본다. 앱이 없으므로 앱으로 가는 요청은 502가 정상이다
 expect() { # 이름, 기대 코드, curl 인자...

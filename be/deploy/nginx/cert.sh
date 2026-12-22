@@ -49,7 +49,8 @@ renew() {
   if [ -s "$live/fullchain.pem" ]; then
     if grep -q "acme-staging" "$renewal" 2>/dev/null; then was=1; else was=""; fi
     if [ "$was" = "${staging:+1}" ]; then
-      certbot renew --non-interactive --quiet --deploy-hook "nginx -s reload"
+      # 지금 도메인만 갱신한다. 도메인을 바꾼 뒤 볼륨에 남은 옛 인증서의 갱신 실패가 전체를 실패로 만들지 않게 한다
+      certbot renew --cert-name "$CERT_DOMAIN" --non-interactive --quiet --deploy-hook "nginx -s reload"
       echo "cert: 갱신 확인 완료 (${CERT_DOMAIN})"
       return
     fi
