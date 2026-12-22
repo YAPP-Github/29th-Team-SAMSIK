@@ -1,2 +1,3 @@
 pnpm-lock.yaml
 .claude
+src/api/generated

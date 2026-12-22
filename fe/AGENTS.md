@@ -7,9 +7,10 @@
 
 Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · pnpm
 
+서버 데이터는 TanStack Query로 가져온다.
+
 아래 도구는 처음 쓰는 기능 PR에서 설치한다.
 
-- 서버 데이터: TanStack Query
 - 폼: React Hook Form + zod
 - 여러 화면이 공유하는 클라이언트 상태: Zustand
 
@@ -37,6 +38,7 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · p
 src/
   app/                라우트. 여러 도메인을 조합한다
   domains/<도메인>/    그 도메인에서만 쓰는 코드 (components, hooks, utils …)
+  api/                API 요청 함수(fetcher)와 생성된 코드(generated)
   components/         여러 도메인이 같이 쓰는 UI
   hooks/              여러 도메인이 같이 쓰는 hook
   utils/              여러 도메인이 같이 쓰는 함수
@@ -64,10 +66,17 @@ src/
 - 한 영역 안에서 값을 내려줄 때는 `children` 조합으로 먼저 풀고, 그래도 안 되면 Context를 쓴다. 자주 바뀌는 값을 여러 컴포넌트가 나눠 읽으면 Context에 Zustand store를 실어 보낸다.
 - `items`, `onConfirm`처럼 컴포넌트의 역할을 드러내는 props는 그대로 전달한다.
 
+### API 호출: 생성된 훅만 쓴다
+
+- `src/api/generated/`의 훅과 타입을 쓴다. 화면에서 `fetch`를 직접 부르거나 axios를 추가하지 않는다.
+- `generated/`는 직접 고치지 않는다. `be/spec/openapi.yaml`이 바뀌면 `pnpm api:generate`로 다시 만들고 함께 커밋한다.
+- 모든 요청이 지나는 공통 처리(기본 URL, 타임아웃, 오류 변환)는 `src/api/fetcher.ts`에만 둔다.
+- 오류는 `ApiError`로 온다. HTTP 상태보다 `code`로 먼저 분기하고, 오류 화면에는 `requestId`를 함께 보여준다. `code` 목록은 `be/README.md`의 "오류 응답"에 있다.
+
 ## 작업을 마치기 전에
 
 - 기능 작업은 `spec/`의 명세(시나리오, 비즈니스 규칙, 완료 조건)를 먼저 읽고 시작한다.
-- `pnpm check`(lint + 포맷 + 타입)가 통과해야 한다. PR에서는 CI가 build까지 확인한다.
+- `pnpm check`(lint + 포맷 + 타입 + 테스트)가 통과해야 한다. PR에서는 CI가 build까지 확인한다.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
