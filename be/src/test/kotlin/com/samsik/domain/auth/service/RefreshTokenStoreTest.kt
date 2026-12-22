@@ -31,6 +31,11 @@ class RefreshTokenStoreTest(
             MessageDigest.getInstance("SHA-256").digest(token.toByteArray()),
         )
 
+    private fun graceKey(token: String) = "auth:rt-grace:${sha256(token)}"
+
+    /** 유예 시간이 지난 상태로 만든다 */
+    private fun endGrace(token: String) = assertTrue(redis.delete(graceKey(token)))
+
     @Test
     fun `rotate는 같은 사용자로 새 토큰을 주고, 새 토큰으로 다시 rotate할 수 있다`() {
         val user = newUser()
@@ -46,9 +51,40 @@ class RefreshTokenStoreTest(
     fun `이미 쓴 토큰이 다시 오면 Reused이고 같은 family의 최신 토큰도 폐기된다`() {
         val issued = store.issue(newUser())
         val rotated = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+        endGrace(issued.token)
 
         assertEquals(RotateResult.Reused, store.rotate(issued.token))
         assertEquals(RotateResult.NotFound, store.rotate(rotated.token))
+    }
+
+    @Test
+    fun `유예 시간 안에 같은 토큰이 다시 오면 같은 새 토큰을 준다`() {
+        val user = newUser()
+        val issued = store.issue(user)
+        val first = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+
+        val retry = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+
+        assertEquals(first.token, retry.token)
+        assertEquals(user, retry.user)
+        assertIs<RotateResult.Rotated>(store.rotate(retry.token))
+    }
+
+    @Test
+    fun `유예 시간 안이라도 새 토큰이 이미 쓰였으면 Reused이고 최신 토큰도 폐기된다`() {
+        val issued = store.issue(newUser())
+        val second = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+        val third = assertIs<RotateResult.Rotated>(store.rotate(second.token))
+
+        assertEquals(RotateResult.Reused, store.rotate(issued.token))
+        assertEquals(RotateResult.NotFound, store.rotate(third.token))
+    }
+
+    @Test
+    fun `새 토큰 원문은 30초만 보관한다`() {
+        val issued = store.issue(newUser())
+        store.rotate(issued.token)
+        assertTrue(redis.getExpire(graceKey(issued.token)) in 1..30)
     }
 
     @Test
@@ -57,6 +93,7 @@ class RefreshTokenStoreTest(
         val first = store.issue(user)
         val second = store.issue(user)
         store.rotate(first.token)
+        endGrace(first.token)
 
         assertEquals(RotateResult.Reused, store.rotate(first.token))
         assertIs<RotateResult.Rotated>(store.rotate(second.token))
@@ -75,7 +112,7 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `같은 토큰으로 동시에 rotate해도 하나만 성공한다`() {
+    fun `같은 토큰으로 동시에 rotate해도 새 토큰은 하나만 나온다`() {
         val issued = store.issue(newUser())
         val pool = Executors.newFixedThreadPool(8)
         val results =
@@ -84,7 +121,8 @@ class RefreshTokenStoreTest(
             } finally {
                 pool.shutdown()
             }
-        assertEquals(1, results.count { it is RotateResult.Rotated }, results.toString())
+        val tokens = results.map { assertIs<RotateResult.Rotated>(it).token }
+        assertEquals(1, tokens.distinct().size)
     }
 
     @Test

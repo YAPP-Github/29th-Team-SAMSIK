@@ -126,6 +126,7 @@ class AuthApiTest(
     fun `이미 쓴 Refresh로 다시 요청하면 401 AUTH_REFRESH_REUSED이고 쿠키를 지우며 새 토큰도 폐기된다`() {
         val issued = store.issue(newUser())
         val first = authPost("/auth/refresh", issued.token)
+        val latest = authPost("/auth/refresh", cookieValue(first))
 
         val reused = authPost("/auth/refresh", issued.token)
 
@@ -137,7 +138,18 @@ class AuthApiTest(
             "/auth/refresh",
         )
         assertCleared(reused)
-        assertEquals(401, authPost("/auth/refresh", cookieValue(first)).status)
+        assertEquals(401, authPost("/auth/refresh", cookieValue(latest)).status)
+    }
+
+    @Test
+    fun `응답을 받지 못해 같은 Refresh로 다시 요청하면 같은 새 쿠키를 준다`() {
+        val issued = store.issue(newUser())
+        val lost = authPost("/auth/refresh", issued.token)
+
+        val retry = authPost("/auth/refresh", issued.token)
+
+        assertEquals(200, retry.status, retry.contentAsString)
+        assertEquals(cookieValue(lost), cookieValue(retry))
     }
 
     @Test

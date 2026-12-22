@@ -17,10 +17,11 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * Refresh 토큰을 Redis에 저장한다. 원문이 아닌 SHA-256 해시를 키로 쓴다.
+ * Refresh 토큰을 Redis에 저장한다. 키에는 원문이 아닌 SHA-256 해시를 쓴다.
  *
  * - auth:rt:{hash}          유효한 토큰, 값은 RefreshSession JSON, TTL = family 남은 시간
  * - auth:rt-used:{hash}     이미 쓴 토큰 표시(재사용 탐지), 값은 familyId
+ * - auth:rt-grace:{hash}    직전에 발급한 새 토큰 원문, 30초만 보관(응답이 끊긴 재요청에 다시 준다)
  * - auth:family:{familyId}  family에 속한 토큰 해시 집합(전체 폐기용)
  *
  * family 만료는 로그인 시점 기준 절대 만료이며 rotation으로 연장하지 않는다.
@@ -68,36 +69,54 @@ class RefreshTokenStore(
         return Issued(token, ttl)
     }
 
-    /** 재발급: 쓴 토큰을 원자적으로 꺼내고 같은 family로 새 토큰을 발급한다. */
+    /**
+     * 재발급: 쓴 토큰을 원자적으로 꺼내고 같은 family로 새 토큰을 발급한다.
+     * 응답이 끊겨 새 토큰을 받지 못한 클라이언트를 위해, 유예 시간 안에 같은 토큰이 다시 오면 같은 새 토큰을 준다.
+     */
     fun rotate(token: String): RotateResult {
         val hash = hash(token)
+        val newToken = newToken()
+        val newHash = hash(newToken)
         val result =
-            redis.execute(ROTATE_SCRIPT, listOf(tokenKey(hash), usedKey(hash)))
-                ?: return RotateResult.NotFound
+            redis.execute(
+                ROTATE_SCRIPT,
+                listOf(tokenKey(hash), usedKey(hash), graceKey(hash), tokenKey(newHash)),
+                newToken,
+                newHash,
+                clock.instant().epochSecond.toString(),
+                GRACE.seconds.toString(),
+                familyKey(""),
+            )
         return when (result.firstOrNull()) {
-            "OK" -> {
-                val session = jsonMapper.readValue<RefreshSession>(result[1])
-                val remaining =
-                    Duration.between(
-                        clock.instant(),
-                        Instant.ofEpochSecond(session.familyExpiresAt),
-                    )
-                if (remaining.isNegative || remaining.isZero) return RotateResult.NotFound
-                redis.opsForValue().set(usedKey(hash), session.familyId, remaining)
-                val newToken = newToken()
-                save(newToken, session, remaining)
-                RotateResult.Rotated(newToken, session.toAuthUser(), remaining)
-            }
-
-            "REUSED" -> {
-                revokeFamily(result[1])
-                RotateResult.Reused
-            }
-
-            else -> {
-                RotateResult.NotFound
-            }
+            "OK" -> rotated(newToken, result[1])
+            "GRACE" -> reissue(result[1], result[2])
+            "REUSED" -> reused(result[1])
+            else -> RotateResult.NotFound
         }
+    }
+
+    /** 유예 시간 안의 재요청. 새 토큰이 이미 쓰였으면 재사용으로 본다. */
+    private fun reissue(
+        newToken: String,
+        familyId: String,
+    ): RotateResult {
+        val session = redis.opsForValue().get(tokenKey(hash(newToken)))
+        return if (session != null) rotated(newToken, session) else reused(familyId)
+    }
+
+    private fun rotated(
+        newToken: String,
+        sessionJson: String,
+    ): RotateResult {
+        val session = jsonMapper.readValue<RefreshSession>(sessionJson)
+        val remaining =
+            Duration.between(clock.instant(), Instant.ofEpochSecond(session.familyExpiresAt))
+        return RotateResult.Rotated(newToken, session.toAuthUser(), remaining)
+    }
+
+    private fun reused(familyId: String): RotateResult {
+        revokeFamily(familyId)
+        return RotateResult.Reused
     }
 
     /** 로그아웃: 토큰이 속한 family 전체를 폐기한다. 없는 토큰이면 아무것도 하지 않는다. */
@@ -146,6 +165,8 @@ class RefreshTokenStore(
 
     private fun usedKey(hash: String) = "auth:rt-used:$hash"
 
+    private fun graceKey(hash: String) = "auth:rt-grace:$hash"
+
     private fun familyKey(familyId: String) = "auth:family:$familyId"
 
     data class RefreshSession(
@@ -162,16 +183,33 @@ class RefreshTokenStore(
     private companion object {
         const val TOKEN_BYTES = 32
 
-        // GETDEL로 꺼내 두 요청이 같은 토큰으로 동시에 rotation하지 못하게 한다 (Redis 6.2+)
+        /** 응답을 받지 못한 재요청을 재사용으로 보지 않는 시간 */
+        val GRACE: Duration = Duration.ofSeconds(30)
+
+        // 확인과 교체를 한 번에 처리해, 동시에 온 요청이 중간 상태를 보지 못하게 한다
         @Suppress("UNCHECKED_CAST")
         val ROTATE_SCRIPT: RedisScript<List<String>> =
             RedisScript.of(
                 """
+                local newToken, newHash, now, grace, familyPrefix = unpack(ARGV)
                 local v = redis.call('GETDEL', KEYS[1])
-                if v then return {'OK', v} end
-                local f = redis.call('GET', KEYS[2])
-                if f then return {'REUSED', f} end
-                return {'NONE'}
+                if v then
+                  local session = cjson.decode(v)
+                  local ttl = session.familyExpiresAt - tonumber(now)
+                  if ttl <= 0 then return {'NONE'} end
+                  local familyKey = familyPrefix .. session.familyId
+                  redis.call('SET', KEYS[2], session.familyId, 'EX', ttl)
+                  redis.call('SET', KEYS[3], newToken, 'EX', math.min(tonumber(grace), ttl))
+                  redis.call('SET', KEYS[4], v, 'EX', ttl)
+                  redis.call('SADD', familyKey, newHash)
+                  redis.call('EXPIRE', familyKey, ttl)
+                  return {'OK', v}
+                end
+                local familyId = redis.call('GET', KEYS[2])
+                if not familyId then return {'NONE'} end
+                local issued = redis.call('GET', KEYS[3])
+                if issued then return {'GRACE', issued, familyId} end
+                return {'REUSED', familyId}
                 """.trimIndent(),
                 List::class.java,
             ) as RedisScript<List<String>>
