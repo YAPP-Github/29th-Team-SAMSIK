@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
-import { codeChallenge, createKakaoAuthorizeUrl, readKakaoCallback } from "./kakao.ts";
+import { createKakaoAuthorizeUrl, readKakaoCallback } from "./kakao.ts";
 
 const ORIGIN = "https://int.nugett.co.kr";
 
@@ -14,50 +14,68 @@ function memoryStorage() {
   } as Storage;
 }
 
+/** 카카오로 보낸 주소에서 돌아올 때 받을 값을 꺼낸다 */
+async function startLogin(returnTo: string, storage: Storage) {
+  const url = new URL(await createKakaoAuthorizeUrl(returnTo, ORIGIN, storage));
+  return {
+    state: url.searchParams.get("state")!,
+    nonce: url.searchParams.get("nonce")!,
+    challenge: url.searchParams.get("code_challenge")!,
+    params: url.searchParams,
+  };
+}
+
 beforeEach(() => {
   process.env.NEXT_PUBLIC_KAKAO_CLIENT_ID = "rest-key";
 });
 
-test("PKCE challenge는 verifier의 SHA-256을 base64url로 바꾼 값이다", async () => {
-  const verifier = "a".repeat(43);
-  assert.equal(
-    await codeChallenge(verifier),
-    createHash("sha256").update(verifier).digest("base64url"),
-  );
+test("카카오에는 돌아올 주소와 일회용 확인값을 함께 보낸다", async () => {
+  const { params } = await startLogin("/me", memoryStorage());
+  assert.equal(params.get("client_id"), "rest-key");
+  assert.equal(params.get("redirect_uri"), "https://int.nugett.co.kr/oauth/kakao/callback");
+  assert.equal(params.get("code_challenge_method"), "S256");
+  assert.equal(params.get("scope"), null);
 });
 
-test("카카오에 다녀오면 저장해 둔 값으로 로그인 요청을 만든다", async () => {
+test("카카오 인증을 마치고 돌아오면 그 로그인을 이어간다", async () => {
   const storage = memoryStorage();
-  const url = new URL(await createKakaoAuthorizeUrl("/me", ORIGIN, storage));
-  const state = url.searchParams.get("state")!;
-  assert.equal(url.searchParams.get("redirect_uri"), `${ORIGIN}/oauth/kakao/callback`);
-  assert.equal(url.searchParams.get("code_challenge_method"), "S256");
+  const sent = await startLogin("/me", storage);
 
-  const result = readKakaoCallback(`?code=c1&state=${state}`, ORIGIN, storage);
+  const result = readKakaoCallback(`?code=c1&state=${sent.state}`, ORIGIN, storage);
   assert.ok(result.ok);
   assert.equal(result.returnTo, "/me");
   assert.equal(result.request.code, "c1");
-  assert.equal(result.request.nonce, url.searchParams.get("nonce"));
-  assert.match(result.request.codeVerifier, /^[A-Za-z0-9\-._~]{43,128}$/);
+  assert.equal(result.request.redirectUri, "https://int.nugett.co.kr/oauth/kakao/callback");
+  assert.equal(result.request.nonce, sent.nonce);
+  // BE가 카카오에 보낼 원본값은 처음 보낸 확인값과 짝이 맞아야 한다(RFC 7636)
   assert.equal(
-    await codeChallenge(result.request.codeVerifier),
-    url.searchParams.get("code_challenge"),
+    createHash("sha256").update(result.request.codeVerifier).digest("base64url"),
+    sent.challenge,
   );
-
-  // 같은 콜백을 다시 열면(새로고침, 뒤로 가기) 저장한 값이 없어 거절한다
-  assert.equal(readKakaoCallback(`?code=c1&state=${state}`, ORIGIN, storage).ok, false);
 });
 
-test("state가 다르거나 사용자가 취소하면 실패한다", async () => {
+test("같은 콜백 주소를 다시 열면 로그인을 이어가지 않는다", async () => {
   const storage = memoryStorage();
-  await createKakaoAuthorizeUrl("/ask", ORIGIN, storage);
+  const { state } = await startLogin("/me", storage);
+  readKakaoCallback(`?code=c1&state=${state}`, ORIGIN, storage);
+  assert.deepEqual(readKakaoCallback(`?code=c1&state=${state}`, ORIGIN, storage), {
+    ok: false,
+    returnTo: "/",
+  });
+});
+
+test("우리가 시작하지 않은 로그인 응답은 거절한다", async () => {
+  const storage = memoryStorage();
+  await startLogin("/ask", storage);
   assert.deepEqual(readKakaoCallback("?code=c1&state=forged", ORIGIN, storage), {
     ok: false,
     returnTo: "/ask",
   });
+});
 
-  const url = new URL(await createKakaoAuthorizeUrl("/ask", ORIGIN, storage));
-  const state = url.searchParams.get("state")!;
+test("사용자가 동의를 취소하면 로그인을 이어가지 않는다", async () => {
+  const storage = memoryStorage();
+  const { state } = await startLogin("/ask", storage);
   assert.deepEqual(readKakaoCallback(`?error=access_denied&state=${state}`, ORIGIN, storage), {
     ok: false,
     returnTo: "/ask",

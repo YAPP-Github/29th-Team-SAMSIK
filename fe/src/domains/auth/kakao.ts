@@ -3,7 +3,7 @@ import { safeReturnTo } from "../../routes.ts";
 
 const AUTHORIZE_URL = "https://kauth.kakao.com/oauth/authorize";
 const STORAGE_KEY = "nugett.kakao-login";
-export const CALLBACK_PATH = "/oauth/kakao/callback";
+const CALLBACK_PATH = "/oauth/kakao/callback";
 
 /** 카카오에 다녀오는 동안 보관하는 값. 카카오 페이지를 거치면 앱 메모리가 사라져 sessionStorage에 둔다 */
 type Pending = { state: string; nonce: string; codeVerifier: string; returnTo: string };
@@ -20,7 +20,7 @@ function base64Url(bytes: Uint8Array) {
     .replace(/=+$/, "");
 }
 
-export async function codeChallenge(verifier: string) {
+async function codeChallenge(verifier: string) {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
   return base64Url(new Uint8Array(digest));
 }
