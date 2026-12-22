@@ -102,8 +102,15 @@ jobs:
       - name: Build and check static export
         if: env.ROLLBACK_RUN_ID == ''
         env:
+          NEXT_PUBLIC_APP_ENV: production
+          NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.FE_PROD_GA_MEASUREMENT_ID }}
+          OTHER_GA_MEASUREMENT_ID: ${{ vars.FE_DEV_GA_MEASUREMENT_ID }}
           NEXT_TELEMETRY_DISABLED: '1'
         run: |
+          if [[ ! "$NEXT_PUBLIC_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || ! "$OTHER_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || "$NEXT_PUBLIC_GA_MEASUREMENT_ID" == "$OTHER_GA_MEASUREMENT_ID" ]]; then
+            echo "::error::Configure distinct valid FE_DEV_GA_MEASUREMENT_ID and FE_PROD_GA_MEASUREMENT_ID variables."
+            exit 1
+          fi
           pnpm build
           test -s out/index.html
           test -s out/404.html
