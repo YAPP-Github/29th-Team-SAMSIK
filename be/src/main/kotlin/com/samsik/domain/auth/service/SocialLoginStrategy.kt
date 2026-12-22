@@ -1,6 +1,6 @@
 package com.samsik.domain.auth.service
 
-import com.samsik.domain.auth.dto.SocialLoginRequest
+import com.samsik.domain.auth.dto.AuthDto
 import com.samsik.global.security.AuthProvider
 import com.samsik.global.security.AuthUser
 
@@ -9,5 +9,5 @@ interface SocialLoginStrategy {
     val provider: AuthProvider
 
     /** 공급자에게 사용자를 확인받는다. 확인하지 못하면 BusinessException(AUTH_OAUTH_*)을 던진다. */
-    fun authenticate(request: SocialLoginRequest): AuthUser
+    fun authenticate(request: AuthDto.SocialLoginRequest): AuthUser
 }

@@ -1,9 +1,7 @@
 package com.samsik.domain.auth.service
 
 import com.samsik.domain.auth.AuthErrorCode
-import com.samsik.domain.auth.dto.AuthMemberResponse
-import com.samsik.domain.auth.dto.AuthResponse
-import com.samsik.domain.auth.dto.SocialLoginRequest
+import com.samsik.domain.auth.dto.AuthDto
 import com.samsik.domain.auth.service.AuthService.AuthResult
 import com.samsik.global.exception.BusinessException
 import com.samsik.global.security.AuthProvider
@@ -22,7 +20,7 @@ class AuthServiceImpl(
 
     override fun login(
         provider: AuthProvider,
-        request: SocialLoginRequest,
+        request: AuthDto.SocialLoginRequest,
     ): AuthResult {
         val user = strategies.getValue(provider).authenticate(request)
         // TODO(2단계): 회원 DB가 생기면 여기서 회원을 조회하거나 만들고 sub를 내부 id로 바꾼다
@@ -59,10 +57,10 @@ class AuthServiceImpl(
         refreshMaxAge: Duration,
     ) = AuthResult(
         body =
-            AuthResponse(
+            AuthDto.AuthResponse.of(
                 accessToken = jwtProvider.issueAccess(user),
                 expiresIn = jwtProvider.accessTtlSeconds,
-                member = AuthMemberResponse.from(user),
+                user = user,
             ),
         refreshToken = refreshToken,
         refreshMaxAge = refreshMaxAge,

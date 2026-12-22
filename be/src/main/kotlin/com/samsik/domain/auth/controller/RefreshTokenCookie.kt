@@ -1,4 +1,4 @@
-package com.samsik.domain.auth.service
+package com.samsik.domain.auth.controller
 
 import com.samsik.global.security.AuthProperties
 import jakarta.servlet.http.HttpServletResponse

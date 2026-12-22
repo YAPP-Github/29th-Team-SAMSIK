@@ -10,12 +10,11 @@ import com.samsik.TEST_TOKEN_URI
 import com.samsik.TestIdTokens
 import com.samsik.assertNoLeak
 import com.samsik.assertProblem
-import com.samsik.domain.auth.dto.SocialLoginRequest
+import com.samsik.domain.auth.dto.AuthDto
 import com.samsik.domain.auth.service.AuthServiceImpl
 import com.samsik.domain.auth.service.KakaoLoginStrategy
 import com.samsik.domain.auth.service.KakaoOAuthClient
 import com.samsik.domain.auth.service.OidcIdTokenVerifier
-import com.samsik.domain.auth.service.RefreshTokenCookie
 import com.samsik.domain.auth.service.RefreshTokenStore
 import com.samsik.global.exception.BusinessException
 import com.samsik.global.security.AuthProvider
@@ -219,7 +218,7 @@ class AuthApiTest(
         val body =
             kakaoLogin(TestIdTokens.create(subject = "kakao-777", nonce = "nonce-abc"))
                 .loginWithKakao(
-                    SocialLoginRequest(
+                    AuthDto.SocialLoginRequest(
                         "code-1",
                         TEST_REDIRECT_URI,
                         "nonce-abc",
@@ -243,7 +242,7 @@ class AuthApiTest(
             assertFailsWith<BusinessException> {
                 kakaoLogin(TestIdTokens.create(nonce = "nonce-abc"))
                     .loginWithKakao(
-                        SocialLoginRequest(
+                        AuthDto.SocialLoginRequest(
                             "code-1",
                             TEST_REDIRECT_URI,
                             "other",

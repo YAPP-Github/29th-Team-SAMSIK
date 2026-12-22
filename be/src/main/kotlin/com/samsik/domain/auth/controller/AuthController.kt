@@ -1,9 +1,7 @@
 package com.samsik.domain.auth.controller
 
-import com.samsik.domain.auth.dto.AuthResponse
-import com.samsik.domain.auth.dto.SocialLoginRequest
+import com.samsik.domain.auth.dto.AuthDto
 import com.samsik.domain.auth.service.AuthService
-import com.samsik.domain.auth.service.RefreshTokenCookie
 import com.samsik.global.exception.BusinessException
 import com.samsik.global.security.AuthProvider
 import io.swagger.v3.oas.annotations.Operation
@@ -65,9 +63,9 @@ class AuthController(
     @PostMapping("/auth/kakao/login")
     @ResponseStatus(HttpStatus.OK)
     fun loginWithKakao(
-        @Valid @RequestBody request: SocialLoginRequest,
+        @Valid @RequestBody request: AuthDto.SocialLoginRequest,
         response: HttpServletResponse,
-    ): AuthResponse = respond(authService.login(AuthProvider.KAKAO, request), response)
+    ): AuthDto.AuthResponse = respond(authService.login(AuthProvider.KAKAO, request), response)
 
     @Operation(
         summary = "Access Token 재발급",
@@ -96,7 +94,7 @@ class AuthController(
         @Parameter(hidden = true)
         @CookieValue(RefreshTokenCookie.NAME, required = false) refreshToken: String?,
         response: HttpServletResponse,
-    ): AuthResponse {
+    ): AuthDto.AuthResponse {
         val result =
             try {
                 authService.refresh(refreshToken)
@@ -138,7 +136,7 @@ class AuthController(
     private fun respond(
         result: AuthService.AuthResult,
         response: HttpServletResponse,
-    ): AuthResponse {
+    ): AuthDto.AuthResponse {
         refreshTokenCookie.write(response, result.refreshToken, result.refreshMaxAge)
         return result.body
     }

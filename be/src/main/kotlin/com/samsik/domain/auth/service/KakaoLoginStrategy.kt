@@ -1,6 +1,6 @@
 package com.samsik.domain.auth.service
 
-import com.samsik.domain.auth.dto.SocialLoginRequest
+import com.samsik.domain.auth.dto.AuthDto
 import com.samsik.global.security.AuthProvider
 import com.samsik.global.security.AuthUser
 import org.springframework.stereotype.Component
@@ -13,7 +13,7 @@ class KakaoLoginStrategy(
 ) : SocialLoginStrategy {
     override val provider = AuthProvider.KAKAO
 
-    override fun authenticate(request: SocialLoginRequest): AuthUser {
+    override fun authenticate(request: AuthDto.SocialLoginRequest): AuthUser {
         val idToken =
             kakaoOAuthClient.exchangeCodeForIdToken(
                 request.code,

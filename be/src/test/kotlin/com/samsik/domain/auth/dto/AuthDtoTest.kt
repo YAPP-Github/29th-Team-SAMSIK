@@ -7,11 +7,11 @@ import org.junit.jupiter.params.provider.ValueSource
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-class SocialLoginRequestTest {
+class AuthDtoTest {
     private val validator = Validation.buildDefaultValidatorFactory().validator
 
     private fun request(codeVerifier: String) =
-        SocialLoginRequest(
+        AuthDto.SocialLoginRequest(
             code = "code",
             redirectUri = "https://example.com/cb",
             nonce = "nonce",

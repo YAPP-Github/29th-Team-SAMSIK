@@ -369,6 +369,8 @@ data class MemberListQuery(
 ## DTO와 Entity
 
 - Request, Response DTO 분리, `data class`와 `val`로 불변 구성
+- 도메인의 DTO는 `<도메인>Dto` 클래스 안에 중첩 (예: `AuthDto.SocialLoginRequest`)
+  - OpenAPI 스키마 이름에는 안쪽 이름만 쓰이므로 `Login`처럼 줄이지 않고 "명세 규칙"의 이름 유지
 - Controller: 검증한 Request DTO를 Service에 그대로 전달
 - Service: 유스케이스, 트랜잭션, Entity와 DTO 변환 담당
 - Entity의 API 직접 반환 금지
