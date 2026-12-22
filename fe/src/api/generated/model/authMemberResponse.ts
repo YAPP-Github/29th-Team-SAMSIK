@@ -4,7 +4,7 @@
  * SAMSIK API
  * OpenAPI spec version: v1
  */
-import type { AuthProvider } from './authProvider.ts';
+import type { AuthProvider } from "./authProvider.ts";
 
 export interface AuthMemberResponse {
   id: string;

@@ -4,272 +4,264 @@
  * SAMSIK API
  * OpenAPI spec version: v1
  */
-import {
-  useMutation
-} from '@tanstack/react-query';
+import { useMutation } from "@tanstack/react-query";
 import type {
   MutationFunction,
   QueryClient,
   UseMutationOptions,
-  UseMutationResult
-} from '@tanstack/react-query';
+  UseMutationResult,
+} from "@tanstack/react-query";
 
-import type {
-  AuthResponse,
-  ErrorResponse,
-  SocialLoginRequest
-} from './model';
+import type { AuthResponse, ErrorResponse, SocialLoginRequest } from "./model";
 
-import { fetcher } from '../fetcher.ts';
-import type { ErrorType } from '../fetcher.ts';
+import { fetcher } from "../fetcher.ts";
+import type { ErrorType } from "../fetcher.ts";
 type SecondParameter<T extends (...args: never) => unknown> = Parameters<T>[1];
 
-
-const getHeaders = (...sources: (RequestInit['headers'] | Record<string, string | number | boolean | bigint | readonly string[] | undefined>)[]) => {
+const getHeaders = (
+  ...sources: (
+    | RequestInit["headers"]
+    | Record<string, string | number | boolean | bigint | readonly string[] | undefined>
+  )[]
+) => {
   const seen = new Set<string>();
   const layers: [string, string | readonly string[]][][] = [];
   for (const source of sources.reverse()) {
     if (!source) continue;
-    const entries = source instanceof Headers
-      ? source.entries()
-      : Symbol.iterator in source
-        ? Array.from(source as Iterable<Iterable<string>>, (entry) => Array.from(entry) as [string, string])
-        : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(source);
+    const entries =
+      source instanceof Headers
+        ? source.entries()
+        : Symbol.iterator in source
+          ? Array.from(
+              source as Iterable<Iterable<string>>,
+              (entry) => Array.from(entry) as [string, string],
+            )
+          : Object.entries<string | number | boolean | bigint | readonly string[] | undefined>(
+              source,
+            );
     const layer: [string, string | readonly string[]][] = [];
     for (const [name, value] of entries) {
-      if (value !== undefined && !seen.has(name.toLowerCase())) layer.push([name, typeof value === 'object' ? value : String(value)]);
+      if (value !== undefined && !seen.has(name.toLowerCase()))
+        layer.push([name, typeof value === "object" ? value : String(value)]);
     }
     for (const [name] of layer) seen.add(name.toLowerCase());
     layers.push(layer);
   }
-  return Object.fromEntries(layers.reverse().flat()) as Extract<RequestInit['headers'], Record<string, unknown>>;
+  return Object.fromEntries(layers.reverse().flat()) as Extract<
+    RequestInit["headers"],
+    Record<string, unknown>
+  >;
 };
 
-
 export const getLoginWithKakaoUrl = () => {
-
-
-
-
-  return `/auth/kakao/login`
-}
+  return `/auth/kakao/login`;
+};
 
 /**
  * X-Requested-With: nugett 헤더가 필요하다. Refresh Token은 HttpOnly 쿠키로 내려간다.
  * @summary 카카오 로그인
  */
-export const loginWithKakao = async (socialLoginRequest: SocialLoginRequest, options?: Parameters<typeof fetcher>[1]): Promise<AuthResponse> => {
-
-  return fetcher<AuthResponse>(getLoginWithKakaoUrl(),
-  {
+export const loginWithKakao = async (
+  socialLoginRequest: SocialLoginRequest,
+  options?: Parameters<typeof fetcher>[1],
+): Promise<AuthResponse> => {
+  return fetcher<AuthResponse>(getLoginWithKakaoUrl(), {
     ...options,
-    method: 'POST',
-    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(socialLoginRequest)
-  }
-);}
+    method: "POST",
+    headers: getHeaders({ "Content-Type": "application/json" }, options?.headers),
+    body: JSON.stringify(socialLoginRequest),
+  });
+};
 
+export const getLoginWithKakaoMutationKey = () => ["loginWithKakao"] as const;
 
+export const getLoginWithKakaoMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof loginWithKakao>>,
+    TError,
+    LoginWithKakaoMutationVariables,
+    TContext
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof loginWithKakao>>,
+  TError,
+  LoginWithKakaoMutationVariables,
+  TContext
+> => {
+  const mutationKey = getLoginWithKakaoMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof loginWithKakao>>,
+    LoginWithKakaoMutationVariables
+  > = (props) => {
+    const { data } = props ?? {};
 
+    return loginWithKakao(data, requestOptions);
+  };
 
-export const getLoginWithKakaoMutationKey = () => ['loginWithKakao'] as const;
+  return { mutationFn, ...mutationOptions };
+};
 
-export const getLoginWithKakaoMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginWithKakao>>, TError,LoginWithKakaoMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
-): UseMutationOptions<Awaited<ReturnType<typeof loginWithKakao>>, TError,LoginWithKakaoMutationVariables, TContext> => {
+export type LoginWithKakaoMutationResult = NonNullable<Awaited<ReturnType<typeof loginWithKakao>>>;
+export type LoginWithKakaoMutationBody = SocialLoginRequest;
+export type LoginWithKakaoMutationError = ErrorType<ErrorResponse>;
+export type LoginWithKakaoMutationVariables = { data: SocialLoginRequest };
 
-const mutationKey = getLoginWithKakaoMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof loginWithKakao>>, LoginWithKakaoMutationVariables> = (props) => {
-          const {data} = props ?? {};
-
-          return  loginWithKakao(data,requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type LoginWithKakaoMutationResult = NonNullable<Awaited<ReturnType<typeof loginWithKakao>>>
-    export type LoginWithKakaoMutationBody = SocialLoginRequest
-    export type LoginWithKakaoMutationError = ErrorType<ErrorResponse>
-    export type LoginWithKakaoMutationVariables = {data: SocialLoginRequest}
-
-    /**
+/**
  * X-Requested-With: nugett 헤더가 필요하다. Refresh Token은 HttpOnly 쿠키로 내려간다.
  * @summary 카카오 로그인
  */
-export const useLoginWithKakao = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof loginWithKakao>>, TError,LoginWithKakaoMutationVariables, TContext>, request?: SecondParameter<typeof fetcher>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof loginWithKakao>>,
-        TError,
-        LoginWithKakaoMutationVariables,
-        TContext
-      > => {
-      return useMutation(getLoginWithKakaoMutationOptions(options), queryClient);
-    }
+export const useLoginWithKakao = <TError = ErrorType<ErrorResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof loginWithKakao>>,
+      TError,
+      LoginWithKakaoMutationVariables,
+      TContext
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<
+  Awaited<ReturnType<typeof loginWithKakao>>,
+  TError,
+  LoginWithKakaoMutationVariables,
+  TContext
+> => {
+  return useMutation(getLoginWithKakaoMutationOptions(options), queryClient);
+};
 
 export const getLogoutUrl = () => {
-
-
-
-
-  return `/auth/logout`
-}
+  return `/auth/logout`;
+};
 
 /**
  * X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 폐기하고 지운다. 쿠키가 없어도 204를 준다.
  * @summary 로그아웃
  */
-export const logout = async ( options?: Parameters<typeof fetcher>[1]): Promise<void> => {
-
-  return fetcher<void>(getLogoutUrl(),
-  {
+export const logout = async (options?: Parameters<typeof fetcher>[1]): Promise<void> => {
+  return fetcher<void>(getLogoutUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getLogoutMutationKey = () => ["logout"] as const;
 
-  }
-);}
+export const getLogoutMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError, void, TContext>;
+  request?: SecondParameter<typeof fetcher>;
+}): UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError, void, TContext> => {
+  const mutationKey = getLogoutMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof logout>>, void> = () => {
+    return logout(requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type LogoutMutationResult = NonNullable<Awaited<ReturnType<typeof logout>>>;
 
+export type LogoutMutationError = ErrorType<ErrorResponse>;
 
-export const getLogoutMutationKey = () => ['logout'] as const;
-
-export const getLogoutMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof fetcher>}
-): UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext> => {
-
-const mutationKey = getLogoutMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof logout>>, void> = () => {
-
-
-          return  logout(requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type LogoutMutationResult = NonNullable<Awaited<ReturnType<typeof logout>>>
-
-    export type LogoutMutationError = ErrorType<ErrorResponse>
-
-
-    /**
+/**
  * X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 폐기하고 지운다. 쿠키가 없어도 204를 준다.
  * @summary 로그아웃
  */
-export const useLogout = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError,void, TContext>, request?: SecondParameter<typeof fetcher>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof logout>>,
-        TError,
-        void,
-        TContext
-      > => {
-      return useMutation(getLogoutMutationOptions(options), queryClient);
-    }
+export const useLogout = <TError = ErrorType<ErrorResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<Awaited<ReturnType<typeof logout>>, TError, void, TContext>;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof logout>>, TError, void, TContext> => {
+  return useMutation(getLogoutMutationOptions(options), queryClient);
+};
 
 export const getRefreshAccessTokenUrl = () => {
-
-
-
-
-  return `/auth/refresh`
-}
+  return `/auth/refresh`;
+};
 
 /**
  * X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 읽고 새 쿠키로 교체한다. 동시에 두 번 보내면 로그아웃된다.
  * @summary Access Token 재발급
  */
-export const refreshAccessToken = async ( options?: Parameters<typeof fetcher>[1]): Promise<AuthResponse> => {
-
-  return fetcher<AuthResponse>(getRefreshAccessTokenUrl(),
-  {
+export const refreshAccessToken = async (
+  options?: Parameters<typeof fetcher>[1],
+): Promise<AuthResponse> => {
+  return fetcher<AuthResponse>(getRefreshAccessTokenUrl(), {
     ...options,
-    method: 'POST'
+    method: "POST",
+  });
+};
 
+export const getRefreshAccessTokenMutationKey = () => ["refreshAccessToken"] as const;
 
-  }
-);}
+export const getRefreshAccessTokenMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof refreshAccessToken>>,
+    TError,
+    void,
+    TContext
+  >;
+  request?: SecondParameter<typeof fetcher>;
+}): UseMutationOptions<Awaited<ReturnType<typeof refreshAccessToken>>, TError, void, TContext> => {
+  const mutationKey = getRefreshAccessTokenMutationKey();
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && "mutationKey" in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
 
+  const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshAccessToken>>, void> = () => {
+    return refreshAccessToken(requestOptions);
+  };
 
+  return { mutationFn, ...mutationOptions };
+};
 
+export type RefreshAccessTokenMutationResult = NonNullable<
+  Awaited<ReturnType<typeof refreshAccessToken>>
+>;
 
+export type RefreshAccessTokenMutationError = ErrorType<ErrorResponse>;
 
-export const getRefreshAccessTokenMutationKey = () => ['refreshAccessToken'] as const;
-
-export const getRefreshAccessTokenMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshAccessToken>>, TError,void, TContext>, request?: SecondParameter<typeof fetcher>}
-): UseMutationOptions<Awaited<ReturnType<typeof refreshAccessToken>>, TError,void, TContext> => {
-
-const mutationKey = getRefreshAccessTokenMutationKey();
-const {mutation: mutationOptions, request: requestOptions} = options ?
-      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
-      options
-      : {...options, mutation: {...options.mutation, mutationKey}}
-      : {mutation: { mutationKey, }, request: undefined};
-
-
-
-
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof refreshAccessToken>>, void> = () => {
-
-
-          return  refreshAccessToken(requestOptions)
-        }
-
-
-
-
-
-
-  return  { mutationFn, ...mutationOptions }}
-
-    export type RefreshAccessTokenMutationResult = NonNullable<Awaited<ReturnType<typeof refreshAccessToken>>>
-
-    export type RefreshAccessTokenMutationError = ErrorType<ErrorResponse>
-
-
-    /**
+/**
  * X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 읽고 새 쿠키로 교체한다. 동시에 두 번 보내면 로그아웃된다.
  * @summary Access Token 재발급
  */
-export const useRefreshAccessToken = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof refreshAccessToken>>, TError,void, TContext>, request?: SecondParameter<typeof fetcher>}
- , queryClient?: QueryClient): UseMutationResult<
-        Awaited<ReturnType<typeof refreshAccessToken>>,
-        TError,
-        void,
-        TContext
-      > => {
-      return useMutation(getRefreshAccessTokenMutationOptions(options), queryClient);
-    }
+export const useRefreshAccessToken = <TError = ErrorType<ErrorResponse>, TContext = unknown>(
+  options?: {
+    mutation?: UseMutationOptions<
+      Awaited<ReturnType<typeof refreshAccessToken>>,
+      TError,
+      void,
+      TContext
+    >;
+    request?: SecondParameter<typeof fetcher>;
+  },
+  queryClient?: QueryClient,
+): UseMutationResult<Awaited<ReturnType<typeof refreshAccessToken>>, TError, void, TContext> => {
+  return useMutation(getRefreshAccessTokenMutationOptions(options), queryClient);
+};

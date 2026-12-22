@@ -9,9 +9,9 @@ export interface SocialLoginRequest {
   /** @minLength 1 */
   code: string;
   /**
-     * @minLength 1
-     * @pattern ^[A-Za-z0-9\-._~]{43,128}$
-     */
+   * @minLength 1
+   * @pattern ^[A-Za-z0-9\-._~]{43,128}$
+   */
   codeVerifier: string;
   /** @minLength 1 */
   nonce: string;
