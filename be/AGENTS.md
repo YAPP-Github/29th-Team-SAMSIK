@@ -328,6 +328,7 @@ data class MemberListQuery(
 ```
 
 - API를 추가하거나 바꾸면 같은 PR에서 재생성한 파일 커밋
+  - `.githooks/pre-push`가 `be/src/main` 변경을 push할 때 재생성해 비교, 다르면 push 중단 (Docker가 꺼져 있으면 건너뛰고 CI가 검사)
   - 다른 PR이 먼저 병합되면 rebase 후 재생성, 충돌은 어느 쪽이든 고른 뒤 재생성
 - Feature 명세(`spec/`)의 API 계약은 구현 전 합의용
   -> 구현 뒤 확정 스키마는 `be/spec/openapi.yaml`, 둘이 다르면 명세 수정

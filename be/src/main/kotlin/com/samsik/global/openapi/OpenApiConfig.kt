@@ -25,8 +25,12 @@ class OpenApiConfig {
     @Bean
     fun openApi(): OpenAPI =
         OpenAPI()
-            .info(Info().title("SAMSIK API").version("v1"))
-            .components(
+            .info(
+                Info()
+                    .title("SAMSIK API")
+                    .description(API_DESCRIPTION)
+                    .version("v1"),
+            ).components(
                 Components().addSecuritySchemes(
                     BEARER_AUTH,
                     SecurityScheme()
@@ -83,6 +87,9 @@ class OpenApiConfig {
 }
 
 private const val REQUEST_ID_HEADER = "X-Request-Id"
+private const val API_DESCRIPTION =
+    "삼식이 백엔드 API. 인증은 Authorization: Bearer 헤더의 Access Token을 쓰고, " +
+        "오류는 RFC 9457 Problem Details 형식이며 code로 구분한다."
 private const val BEARER_AUTH = "bearerAuth"
 
 /** 빈 @SecurityRequirements를 메서드나 클래스에 붙인 API는 인증 없이 부르므로 공통 401을 붙이지 않는다. */
