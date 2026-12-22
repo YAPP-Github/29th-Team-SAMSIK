@@ -1,4 +1,4 @@
-# FE PR 필수 검사: fe/에서 lint, 포맷 확인, 타입 검사, 정적 빌드를 돌린다. (main 규칙의 필수 체크)
+# FE PR 필수 검사: fe/에서 lint, 포맷 확인, 타입 검사, 테스트, 정적 빌드를 돌린다. (main 규칙의 필수 체크)
 # 대상 브랜치를 가리지 않고 모든 PR에서 돈다. 다른 작업 브랜치에 쌓은 PR도 검사한다. int는 PR 없이 병합한다.
 # fe/와 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
 # (paths 필터로 workflow를 아예 안 돌리면 체크가 "대기 중"으로 남아 병합이 막힌다)
@@ -78,6 +78,10 @@ jobs:
       - name: Typecheck
         if: steps.changes.outputs.fe == 'true'
         run: pnpm typecheck
+
+      - name: Test
+        if: steps.changes.outputs.fe == 'true'
+        run: pnpm test
 
       - name: Build
         if: steps.changes.outputs.fe == 'true'
