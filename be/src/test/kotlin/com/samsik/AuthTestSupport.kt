@@ -81,6 +81,7 @@ internal object TestIdTokens {
         key: RSAKey = signingKey,
         nickname: String? = "테스터",
         picture: String? = "https://img.example.com/p.jpg",
+        email: String? = null,
     ): String {
         val claims =
             JWTClaimsSet
@@ -94,6 +95,7 @@ internal object TestIdTokens {
                     nonce?.let { claim("nonce", it) }
                     nickname?.let { claim("nickname", it) }
                     picture?.let { claim("picture", it) }
+                    email?.let { claim("email", it) }
                 }.build()
         val jwt = SignedJWT(JWSHeader.Builder(JWSAlgorithm.RS256).keyID(key.keyID).build(), claims)
         jwt.sign(RSASSASigner(key))

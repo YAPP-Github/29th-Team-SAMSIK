@@ -46,6 +46,12 @@ class OidcIdTokenVerifierTest {
         )
     }
 
+    @Test
+    fun `이메일에 동의했으면 email claim을 담는다`() {
+        val idToken = TestIdTokens.create(email = "user@example.com")
+        assertEquals("user@example.com", verifier().verify(idToken, "nonce-1").email)
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidTokens")
     fun `검증에 실패하면 AUTH_OAUTH_ID_TOKEN_INVALID다`(

@@ -72,11 +72,15 @@ class OidcIdTokenVerifier(
             id = subject,
             nickname = jwt.getClaimAsString(nicknameClaim),
             profileImageUrl = jwt.getClaimAsString(pictureClaim),
+            email = jwt.getClaimAsString(CLAIM_EMAIL),
         )
     }
 
     private companion object {
         const val CLAIM_NONCE = "nonce"
+
+        /** OIDC 표준 claim. 카카오·구글이 같은 이름을 쓴다 */
+        const val CLAIM_EMAIL = "email"
         val log = LoggerFactory.getLogger(OidcIdTokenVerifier::class.java)
     }
 }

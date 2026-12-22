@@ -13,9 +13,12 @@ import org.springframework.security.oauth2.jwt.JwtClaimsSet
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder
 import java.time.Duration
+import java.util.Base64
 import javax.crypto.spec.SecretKeySpec
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 
 class JwtProviderTest {
     private val clock = MutableClock()
@@ -24,6 +27,14 @@ class JwtProviderTest {
 
     private fun errorCodeOf(token: String) =
         assertFailsWith<BusinessException> { provider.parseAccess(token) }.errorCode.code
+
+    @Test
+    fun `이메일은 Access 토큰에 담지 않는다`() {
+        val token = provider.issueAccess(user.copy(email = "user@example.com"))
+        assertNull(provider.parseAccess(token).email)
+        val payload = String(Base64.getUrlDecoder().decode(token.split(".")[1]))
+        assertFalse(payload.contains("user@example.com"))
+    }
 
     @Test
     fun `발급한 Access는 같은 사용자로 해석되고 유효기간은 30분이다`() {

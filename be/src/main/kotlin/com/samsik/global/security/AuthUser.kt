@@ -9,4 +9,9 @@ data class AuthUser(
     val id: String,
     val nickname: String?,
     val profileImageUrl: String?,
+    /**
+     * 공급자가 준 이메일. 로그인 직후(id_token 검증 결과)에만 값이 있고, 동의하지 않았으면 null이다.
+     * 개인정보라 Access JWT, Redis, 응답에 넣지 않으므로 `@AuthenticationPrincipal`로 받으면 항상 null이다.
+     */
+    val email: String? = null,
 )
