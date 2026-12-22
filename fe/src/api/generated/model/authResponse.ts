@@ -4,7 +4,7 @@
  * SAMSIK API
  * OpenAPI spec version: v1
  */
-import type { AuthMemberResponse } from './authMemberResponse.ts';
+import type { AuthMemberResponse } from "./authMemberResponse.ts";
 
 export interface AuthResponse {
   accessToken: string;

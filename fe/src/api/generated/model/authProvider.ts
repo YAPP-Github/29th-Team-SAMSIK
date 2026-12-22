@@ -5,9 +5,8 @@
  * OpenAPI spec version: v1
  */
 
-export type AuthProvider = typeof AuthProvider[keyof typeof AuthProvider];
-
+export type AuthProvider = (typeof AuthProvider)[keyof typeof AuthProvider];
 
 export const AuthProvider = {
-  KAKAO: 'KAKAO',
+  KAKAO: "KAKAO",
 } as const;

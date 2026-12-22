@@ -10,6 +10,7 @@ export default defineConfig({
       client: "react-query",
       httpClient: "fetch",
       clean: true,
+      formatter: "prettier",
       override: {
         mutator: { path: "src/api/fetcher.ts", name: "fetcher" },
         // 훅의 data를 { data, status } 유니온이 아니라 응답 본문으로 받는다. 오류는 fetcher가 throw한다

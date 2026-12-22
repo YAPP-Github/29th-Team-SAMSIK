@@ -4,7 +4,7 @@
  * SAMSIK API
  * OpenAPI spec version: v1
  */
-import type { FieldError } from './fieldError.ts';
+import type { FieldError } from "./fieldError.ts";
 
 /**
  * RFC 9457 Problem Details
