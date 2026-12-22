@@ -58,14 +58,14 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `유예 시간 안에 같은 토큰이 다시 오면 같은 새 토큰을 준다`() {
+    fun `유예 시간 안에 같은 토큰이 다시 오면 새 토큰을 한 번 더 준다`() {
         val user = newUser()
         val issued = store.issue(user)
         val first = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
 
         val retry = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
 
-        assertEquals(first.token, retry.token)
+        assertNotEquals(first.token, retry.token)
         assertEquals(user, retry.user)
         assertIs<RotateResult.Rotated>(store.rotate(retry.token))
     }
@@ -81,10 +81,23 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `새 토큰 원문은 30초만 보관한다`() {
+    fun `유예 정보는 새 토큰의 해시만 30초 동안 보관한다`() {
+        val issued = store.issue(newUser())
+        val rotated = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+
+        assertEquals(sha256(rotated.token), redis.opsForValue().get(graceKey(issued.token)))
+        assertTrue(redis.getExpire(graceKey(issued.token)) in 1..30)
+    }
+
+    @Test
+    fun `유예로 받은 토큰도 재사용이 탐지되면 함께 폐기된다`() {
         val issued = store.issue(newUser())
         store.rotate(issued.token)
-        assertTrue(redis.getExpire(graceKey(issued.token)) in 1..30)
+        val retry = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+        endGrace(issued.token)
+
+        assertEquals(RotateResult.Reused, store.rotate(issued.token))
+        assertEquals(RotateResult.NotFound, store.rotate(retry.token))
     }
 
     @Test
@@ -112,7 +125,7 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `같은 토큰으로 동시에 rotate해도 새 토큰은 하나만 나온다`() {
+    fun `같은 토큰으로 동시에 rotate해도 재사용으로 판정하지 않는다`() {
         val issued = store.issue(newUser())
         val pool = Executors.newFixedThreadPool(8)
         val results =
@@ -121,8 +134,7 @@ class RefreshTokenStoreTest(
             } finally {
                 pool.shutdown()
             }
-        val tokens = results.map { assertIs<RotateResult.Rotated>(it).token }
-        assertEquals(1, tokens.distinct().size)
+        results.forEach { assertIs<RotateResult.Rotated>(it) }
     }
 
     @Test

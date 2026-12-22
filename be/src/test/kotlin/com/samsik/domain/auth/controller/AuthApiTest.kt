@@ -142,14 +142,14 @@ class AuthApiTest(
     }
 
     @Test
-    fun `응답을 받지 못해 같은 Refresh로 다시 요청하면 같은 새 쿠키를 준다`() {
+    fun `응답을 받지 못해 같은 Refresh로 다시 요청하면 쓸 수 있는 새 쿠키를 준다`() {
         val issued = store.issue(newUser())
-        val lost = authPost("/auth/refresh", issued.token)
+        authPost("/auth/refresh", issued.token)
 
         val retry = authPost("/auth/refresh", issued.token)
 
         assertEquals(200, retry.status, retry.contentAsString)
-        assertEquals(cookieValue(lost), cookieValue(retry))
+        assertEquals(200, authPost("/auth/refresh", cookieValue(retry)).status)
     }
 
     @Test

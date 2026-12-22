@@ -17,11 +17,11 @@ import java.util.Base64
 import java.util.UUID
 
 /**
- * Refresh 토큰을 Redis에 저장한다. 키에는 원문이 아닌 SHA-256 해시를 쓴다.
+ * Refresh 토큰을 Redis에 저장한다. 원문은 저장하지 않고 SHA-256 해시만 쓴다.
  *
  * - auth:rt:{hash}          유효한 토큰, 값은 RefreshSession JSON, TTL = family 남은 시간
  * - auth:rt-used:{hash}     이미 쓴 토큰 표시(재사용 탐지), 값은 familyId
- * - auth:rt-grace:{hash}    직전에 발급한 새 토큰 원문, 30초만 보관(응답이 끊긴 재요청에 다시 준다)
+ * - auth:rt-grace:{hash}    이 토큰을 바꿔 준 새 토큰의 해시, 30초만 보관(응답이 끊긴 재요청 허용)
  * - auth:family:{familyId}  family에 속한 토큰 해시 집합(전체 폐기용)
  *
  * family 만료는 로그인 시점 기준 절대 만료이며 rotation으로 연장하지 않는다.
@@ -71,52 +71,42 @@ class RefreshTokenStore(
 
     /**
      * 재발급: 쓴 토큰을 원자적으로 꺼내고 같은 family로 새 토큰을 발급한다.
-     * 응답이 끊겨 새 토큰을 받지 못한 클라이언트를 위해, 유예 시간 안에 같은 토큰이 다시 오면 같은 새 토큰을 준다.
+     * 응답이 끊겨 새 토큰을 받지 못한 클라이언트를 위해, 유예 시간 안에 같은 토큰이 다시 오고
+     * 먼저 준 새 토큰이 아직 쓰이지 않았으면 새 토큰을 한 번 더 발급한다.
      */
     fun rotate(token: String): RotateResult {
         val hash = hash(token)
         val newToken = newToken()
-        val newHash = hash(newToken)
         val result =
             redis.execute(
                 ROTATE_SCRIPT,
-                listOf(tokenKey(hash), usedKey(hash), graceKey(hash), tokenKey(newHash)),
-                newToken,
-                newHash,
+                listOf(tokenKey(hash), usedKey(hash), graceKey(hash)),
+                hash(newToken),
                 clock.instant().epochSecond.toString(),
                 GRACE.seconds.toString(),
+                tokenKey(""),
                 familyKey(""),
             )
         return when (result.firstOrNull()) {
-            "OK" -> rotated(newToken, result[1])
-            "GRACE" -> reissue(result[1], result[2])
-            "REUSED" -> reused(result[1])
-            else -> RotateResult.NotFound
+            "OK" -> {
+                val session = jsonMapper.readValue<RefreshSession>(result[1])
+                val remaining =
+                    Duration.between(
+                        clock.instant(),
+                        Instant.ofEpochSecond(session.familyExpiresAt),
+                    )
+                RotateResult.Rotated(newToken, session.toAuthUser(), remaining)
+            }
+
+            "REUSED" -> {
+                revokeFamily(result[1])
+                RotateResult.Reused
+            }
+
+            else -> {
+                RotateResult.NotFound
+            }
         }
-    }
-
-    /** 유예 시간 안의 재요청. 새 토큰이 이미 쓰였으면 재사용으로 본다. */
-    private fun reissue(
-        newToken: String,
-        familyId: String,
-    ): RotateResult {
-        val session = redis.opsForValue().get(tokenKey(hash(newToken)))
-        return if (session != null) rotated(newToken, session) else reused(familyId)
-    }
-
-    private fun rotated(
-        newToken: String,
-        sessionJson: String,
-    ): RotateResult {
-        val session = jsonMapper.readValue<RefreshSession>(sessionJson)
-        val remaining =
-            Duration.between(clock.instant(), Instant.ofEpochSecond(session.familyExpiresAt))
-        return RotateResult.Rotated(newToken, session.toAuthUser(), remaining)
-    }
-
-    private fun reused(familyId: String): RotateResult {
-        revokeFamily(familyId)
-        return RotateResult.Reused
     }
 
     /** 로그아웃: 토큰이 속한 family 전체를 폐기한다. 없는 토큰이면 아무것도 하지 않는다. */
@@ -191,25 +181,27 @@ class RefreshTokenStore(
         val ROTATE_SCRIPT: RedisScript<List<String>> =
             RedisScript.of(
                 """
-                local newToken, newHash, now, grace, familyPrefix = unpack(ARGV)
+                local newHash, now, grace, tokenPrefix, familyPrefix = unpack(ARGV)
                 local v = redis.call('GETDEL', KEYS[1])
-                if v then
-                  local session = cjson.decode(v)
-                  local ttl = session.familyExpiresAt - tonumber(now)
-                  if ttl <= 0 then return {'NONE'} end
-                  local familyKey = familyPrefix .. session.familyId
-                  redis.call('SET', KEYS[2], session.familyId, 'EX', ttl)
-                  redis.call('SET', KEYS[3], newToken, 'EX', math.min(tonumber(grace), ttl))
-                  redis.call('SET', KEYS[4], v, 'EX', ttl)
-                  redis.call('SADD', familyKey, newHash)
-                  redis.call('EXPIRE', familyKey, ttl)
-                  return {'OK', v}
+                local first = v
+                if not v then
+                  local familyId = redis.call('GET', KEYS[2])
+                  if not familyId then return {'NONE'} end
+                  local successor = redis.call('GET', KEYS[3])
+                  v = successor and redis.call('GET', tokenPrefix .. successor)
+                  if not v then return {'REUSED', familyId} end
                 end
-                local familyId = redis.call('GET', KEYS[2])
-                if not familyId then return {'NONE'} end
-                local issued = redis.call('GET', KEYS[3])
-                if issued then return {'GRACE', issued, familyId} end
-                return {'REUSED', familyId}
+                local session = cjson.decode(v)
+                local ttl = session.familyExpiresAt - tonumber(now)
+                if ttl <= 0 then return {'NONE'} end
+                if first then
+                  redis.call('SET', KEYS[2], session.familyId, 'EX', ttl)
+                  redis.call('SET', KEYS[3], newHash, 'EX', math.min(tonumber(grace), ttl))
+                end
+                redis.call('SET', tokenPrefix .. newHash, v, 'EX', ttl)
+                redis.call('SADD', familyPrefix .. session.familyId, newHash)
+                redis.call('EXPIRE', familyPrefix .. session.familyId, ttl)
+                return {'OK', v}
                 """.trimIndent(),
                 List::class.java,
             ) as RedisScript<List<String>>
