@@ -1,0 +1,196 @@
+# 운영 배포 마무리 (FE·BE 공용): 티켓 Done 전환 요청 → 배포 태그 → 디스코드 알림 → 실행 요약.
+#   Done·태그는 배포가 성공했을 때만, 알림·요약은 항상 한다. 배포가 실패했으면 이 job은 알림만 하고 성공으로 끝난다.
+#   Done 전환 요청이 실패해도 태그는 만든다. 이미 배포된 커밋이라 다음 배포의 수집 시작점이 되어야 한다.
+#   상태 판단은 Jira 규칙(JIRA_HOOK_DEPLOYED)에 둔다: Ready To Deploy인 티켓만 Done으로 옮긴다.
+# 태그: {part}-deploy-YYYYMMDD-HHMM (한국 시간). release-check.yml이 다음 배포 때 수집 시작점으로 쓴다.
+# 호출하는 job에 contents: write 권한이 필요하다 (태그 생성).
+name: Release finish
+
+on:
+  workflow_call:
+    inputs:
+      part:
+        description: 'fe 또는 be'
+        required: true
+        type: string
+      keys:
+        description: '배포한 티켓 key (공백 구분, 없으면 빈 값)'
+        required: true
+        type: string
+      from-ref:
+        description: '티켓 수집 시작점 (빈 값 = 전체 기록)'
+        required: true
+        type: string
+      deploy-result:
+        description: 'needs.deploy.result (success | failure | cancelled | skipped)'
+        required: true
+        type: string
+      details:
+        description: '배포 워크플로우가 낸 결과 줄 (BE 서비스별 결과 등). 디스코드 메시지 제목 아래에 붙인다'
+        required: false
+        type: string
+        default: ''
+    secrets:
+      JIRA_EMAIL:
+        required: false
+      JIRA_API_TOKEN:
+        required: false
+      JIRA_HOOK_DEPLOYED:
+        required: false
+      JIRA_TOKEN_DEPLOYED:
+        required: false
+      DISCORD_WEBHOOK_DEPLOY:
+        required: false
+
+permissions:
+  contents: write
+
+jobs:
+  finish:
+    # 배포가 실패하거나 취소돼도 알림은 보낸다
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      PART: ${{ inputs.part }}
+      KEYS: ${{ inputs.keys }}
+      FROM_REF: ${{ inputs.from-ref }}
+      DEPLOY_RESULT: ${{ inputs.deploy-result }}
+      DETAILS: ${{ inputs.details }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Request Done
+        id: done
+        if: ${{ inputs.deploy-result == 'success' && inputs.keys != '' }}
+        env:
+          HOOK_URL: ${{ secrets.JIRA_HOOK_DEPLOYED }}
+          HOOK_TOKEN: ${{ secrets.JIRA_TOKEN_DEPLOYED }}
+        run: |
+          set -euo pipefail
+          if [ -z "$HOOK_URL" ] || [ -z "$HOOK_TOKEN" ]; then
+            echo "::warning::JIRA_HOOK_DEPLOYED 또는 JIRA_TOKEN_DEPLOYED가 없어 Done 전환을 건너뜁니다."
+            exit 0
+          fi
+          BODY=$(jq -nc --arg keys "$KEYS" '{issues: ($keys | [splits(" +")] | map(select(. != "")))}')
+          echo "Jira(DEPLOYED)로 전달: $BODY"
+          curl -sSf --max-time 30 -X POST "$HOOK_URL" \
+            -H "Content-Type: application/json" \
+            -H "X-Automation-Webhook-Token: $HOOK_TOKEN" \
+            -d "$BODY"
+          echo "requested=true" >> "$GITHUB_OUTPUT"
+
+      # API로 만들어 checkout이 필요 없다
+      - name: Create deploy tag
+        id: tag
+        if: ${{ always() && inputs.deploy-result == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="$PART-deploy-$(TZ=Asia/Seoul date +%Y%m%d-%H%M)"
+          if ERR=$(gh api "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" 2>&1 > /dev/null); then
+            echo "태그 생성: $TAG"
+          elif [[ "$ERR" == *"already exists"* ]]; then
+            echo "::warning::태그 $TAG 가 이미 있어 새로 만들지 않습니다."
+          else
+            echo "::error::태그 $TAG 생성 실패: $ERR"
+            exit 1
+          fi
+          echo "name=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Notify Discord
+        id: discord
+        if: ${{ always() }}
+        continue-on-error: true
+        env:
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_DEPLOY }}
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          # scoped token은 사이트 주소가 아니라 api.atlassian.com/ex/jira/{cloudId}로 호출한다
+          JIRA_API: https://api.atlassian.com/ex/jira/c11f1c58-d012-4aa1-81d4-013ba6034f83/rest/api/3
+          DONE_REQUESTED: ${{ steps.done.outputs.requested }}
+          TAG: ${{ steps.tag.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "웹훅 없음: 알림 생략"
+            echo "result=웹훅이 없어 생략" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          # 티켓 제목 조회. 자격 증명이 없거나 실패하면 key만 보낸다
+          ISSUES='{}'
+          if [ -n "$KEYS" ] && [ -n "$JIRA_EMAIL" ] && [ -n "$JIRA_API_TOKEN" ]; then
+            ISSUES=$(jq -n --arg keys "$KEYS" \
+                '{jql: "key in (\($keys | [splits(" +")] | map(select(. != "")) | join(",")))", fields: ["summary"], maxResults: 100}' |
+              curl -sSf --max-time 30 -u "$JIRA_EMAIL:$JIRA_API_TOKEN" "$JIRA_API/search/jql" \
+                -H "Content-Type: application/json" --data @- |
+              jq -c '[.issues[] | {(.key): .fields.summary}] | add // {}') || {
+              echo "::warning::티켓 제목을 조회하지 못해 key만 보냅니다."
+              ISSUES='{}'
+            }
+          fi
+
+          case "$DEPLOY_RESULT" in
+            success) ICON="✅ 성공" ;;
+            failure) ICON="❌ 실패" ;;
+            *) ICON="⏹️ 취소" ;;
+          esac
+          HEADING="$(printf '%s' "$PART" | tr '[:lower:]' '[:upper:]') 운영 배포 $ICON · ${GITHUB_SHA:0:7}"
+
+          if [ "$DEPLOY_RESULT" != "success" ]; then
+            FOOTER="티켓 상태는 그대로"
+          else
+            FOOTER="태그 ${TAG:-생성 실패, 직접 만들어야 함}"
+            if [ -n "$KEYS" ] && [ "$DONE_REQUESTED" != "true" ]; then
+              FOOTER+=$'\n'"⚠️ Done 전환을 요청하지 못함, Jira에서 직접 옮겨야 함"
+            fi
+          fi
+
+          # 디스코드 제한은 2000자. 여유를 두고 1900자를 넘으면 목록을 자른다
+          MESSAGE=$(jq -nr --arg heading "$HEADING" --arg keys "$KEYS" --argjson titles "$ISSUES" \
+            --arg details "$DETAILS" --arg footer "$FOOTER" --arg url "$RUN_URL" '
+            ($keys | [splits(" +")] | map(select(. != "")) | map("- \(.) \($titles[.] // "")" | rtrimstr(" "))) as $lines
+            | ($lines | length) as $total
+            | first(
+                range($total; -1; -1) as $n
+                | ["**\($heading)**"]
+                  + ($details | rtrimstr("\n") | if . == "" then [] else [., "티켓"] end)
+                  + (if $total == 0 then ["티켓 없음"] else $lines[:$n] end)
+                  + (if $n < $total then ["외 \($total - $n)개"] else [] end)
+                  + [$footer, $url]
+                | join("\n")
+                | select(length <= 1900)
+              )')
+
+          # 일반 채널 형식으로 보내고, 실패하면 포럼 채널 형식(thread_name)으로 다시 보낸다
+          post() { curl -fsS --max-time 30 -X POST "${WEBHOOK_URL}?wait=true" -H "Content-Type: application/json" --data @- > /dev/null; }
+          PAYLOAD=$(jq -n --arg part "$PART" --arg content "$MESSAGE" \
+            '{username: "\($part | ascii_upcase) 배포", content: $content, allowed_mentions: {parse: []}}')
+          printf '%s' "$PAYLOAD" | post ||
+            printf '%s' "$PAYLOAD" | jq --arg title "$HEADING" '. + {thread_name: $title}' | post
+          echo "result=전송함" >> "$GITHUB_OUTPUT"
+
+      - name: Write summary
+        if: ${{ always() }}
+        env:
+          DONE_REQUESTED: ${{ steps.done.outputs.requested }}
+          TAG: ${{ steps.tag.outputs.name }}
+          DISCORD_RESULT: ${{ steps.discord.outputs.result }}
+        run: |
+          set -euo pipefail
+          DONE="없음"
+          if [ "$DONE_REQUESTED" = "true" ]; then
+            DONE="$KEYS"
+          elif [ "$DEPLOY_RESULT" = "success" ] && [ -n "$KEYS" ]; then
+            DONE="요청하지 못함 ($KEYS)"
+          fi
+          {
+            echo "### 배포 마무리"
+            echo "- 배포 결과: $DEPLOY_RESULT"
+            if [ -n "$DETAILS" ]; then printf '%s\n' "$DETAILS"; fi
+            echo "- 배포 범위: \`${FROM_REF:-전체 기록}\` → \`${GITHUB_SHA:0:7}\`"
+            echo "- Done 요청한 티켓: $DONE"
+            echo "- 태그: ${TAG:-없음}"
+            echo "- 디스코드: ${DISCORD_RESULT:-전송 실패}"
+          } >> "$GITHUB_STEP_SUMMARY"

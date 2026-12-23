@@ -123,8 +123,13 @@ class OpenApiSpecTest(
     }
 
     @Test
-    fun `모든 API에 401과 403 공통 오류 응답이 붙는다`() {
-        val operations = spec.path("paths").values().flatMap { it.values().toList() }
+    fun `인증이 필요한 API에 401과 403 공통 오류 응답이 붙는다`() {
+        val operations =
+            spec
+                .path("paths")
+                .values()
+                .flatMap { it.values().toList() }
+                .filterNot { it.has("security") }
         assertTrue(operations.isNotEmpty())
         operations.forEach { operation ->
             listOf("401", "403").forEach { status ->
@@ -143,6 +148,26 @@ class OpenApiSpecTest(
                 )
             }
         }
+    }
+
+    @Test
+    fun `기본은 Bearer 인증이고 인증 API만 공개로 표시된다`() {
+        assertEquals(setOf("bearerAuth"), keys(spec.path("security").path(0)))
+        val scheme = spec.path("components").path("securitySchemes").path("bearerAuth")
+        assertEquals("bearer", scheme.path("scheme").asString())
+        val publicPaths =
+            spec
+                .path("paths")
+                .properties()
+                .filter { (_, methods) -> methods.values().any { it.has("security") } }
+                .map { it.key }
+                .toSet()
+        assertEquals(setOf("/auth/kakao/login", "/auth/refresh", "/auth/logout"), publicPaths)
+        publicPaths.forEach { assertEquals(0, operation(it, "post").path("security").size(), it) }
+        assertEquals(
+            setOf("204", "403", "500", "503"),
+            keys(operation("/auth/logout", "post").path("responses")),
+        )
     }
 
     companion object {

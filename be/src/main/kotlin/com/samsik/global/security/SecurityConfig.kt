@@ -15,6 +15,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.security.web.util.matcher.AndRequestMatcher
@@ -22,6 +23,8 @@ import org.springframework.security.web.util.matcher.DispatcherTypeRequestMatche
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource
+import org.springframework.web.filter.CorsFilter
+import tools.jackson.databind.json.JsonMapper
 
 @Configuration
 @EnableMethodSecurity
@@ -32,6 +35,9 @@ class SecurityConfig {
         http: HttpSecurity,
         problemHandler: SecurityProblemHandler,
         corsConfigurationSource: CorsConfigurationSource,
+        corsProperties: CorsProperties,
+        jwtProvider: JwtProvider,
+        jsonMapper: JsonMapper,
         environment: Environment,
         @Value("\${springdoc.api-docs.enabled:false}") apiDocsEnabled: Boolean,
         @Value("\${springdoc.swagger-ui.enabled:false}") swaggerUiEnabled: Boolean,
@@ -46,6 +52,7 @@ class SecurityConfig {
         val readMethods = listOf(HttpMethod.GET, HttpMethod.HEAD)
         http {
             cors { configurationSource = corsConfigurationSource }
+            // 쿠키를 읽는 /auth/** POST는 AuthCsrfFilter가 Origin과 사용자 지정 헤더로 방어한다
             csrf { disable() }
             logout { disable() }
             headers {
@@ -57,8 +64,18 @@ class SecurityConfig {
                 authenticationEntryPoint = problemHandler
                 accessDeniedHandler = problemHandler
             }
+            addFilterAfter<CorsFilter>(
+                AuthCsrfFilter(corsProperties.allowedOrigins.toSet(), jsonMapper),
+            )
+            addFilterBefore<UsernamePasswordAuthenticationFilter>(
+                JwtAuthenticationFilter(jwtProvider),
+            )
             authorizeHttpRequests {
                 authorize(errorDispatch, permitAll)
+                // 로그인 전이거나 Access가 만료된 상태에서 호출하는 인증 API (Refresh 쿠키로 처리)
+                authorize(HttpMethod.POST, "/auth/kakao/login", permitAll)
+                authorize(HttpMethod.POST, "/auth/refresh", permitAll)
+                authorize(HttpMethod.POST, "/auth/logout", permitAll)
                 authorize("$actuatorBasePath/health", permitAll)
                 authorize(HttpMethod.GET, "$actuatorBasePath/health/liveness", permitAll)
                 authorize("$actuatorBasePath/**", denyAll)
@@ -99,9 +116,11 @@ class SecurityConfig {
                     CorsConfiguration().apply {
                         allowedOrigins = properties.allowedOrigins
                         allowedMethods = listOf("GET", "POST", "OPTIONS")
-                        allowedHeaders = listOf("Content-Type", "Authorization")
+                        allowedHeaders =
+                            listOf("Content-Type", "Authorization", AuthCsrfFilter.CSRF_HEADER)
                         exposedHeaders = listOf(REQUEST_ID_HEADER)
-                        allowCredentials = false
+                        // Refresh를 HttpOnly 쿠키로 주고받기 위해 필요하다. origin은 정확 일치만 허용한다
+                        allowCredentials = true
                         setMaxAge(CORS_MAX_AGE_SECONDS)
                     },
                 )

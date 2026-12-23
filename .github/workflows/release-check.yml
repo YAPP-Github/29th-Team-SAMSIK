@@ -1,0 +1,149 @@
+# 운영 배포 전 검증 (FE·BE 공용): 지난 배포 이후의 Jira 티켓을 모아 모두 Ready To Deploy 또는 Done인지 확인한다.
+# 실패하면 배포를 멈춘다. fe-release.yml처럼 배포 job 앞에서 호출한다.
+#   수집: .github/scripts/release-collect.sh (검사: release-collect.test.sh)
+#   통과: status id 10035(Ready To Deploy) 또는 statusCategory가 done. Done은 이름이 한글이라 이름으로 비교하지 않는다
+# secrets: JIRA_EMAIL, JIRA_API_TOKEN  상태 조회 (읽기 전용 scoped 토큰, read:jira-work). 티켓이 있는데 없으면 실패
+#          DISCORD_WEBHOOK_DEPLOY      배포를 막은 티켓 알림 (없으면 생략)
+name: Release Check
+
+on:
+  workflow_call:
+    inputs:
+      part:
+        description: fe 또는 be
+        required: true
+        type: string
+      since:
+        description: 수집 시작 커밋 ({part}-deploy-* 태그가 없을 때만 쓴다. 비우면 전체 기록)
+        type: string
+        default: ''
+    outputs:
+      keys:
+        description: 수집한 티켓 key (공백 구분, 없으면 빈 값)
+        value: ${{ jobs.check.outputs.keys }}
+      from-ref:
+        description: 수집 시작점 (태그 이름 또는 since, 빈 값이면 전체 기록)
+        value: ${{ jobs.check.outputs.from-ref }}
+    secrets:
+      JIRA_EMAIL:
+        required: false
+      JIRA_API_TOKEN:
+        required: false
+      DISCORD_WEBHOOK_DEPLOY:
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      keys: ${{ steps.collect.outputs.keys }}
+      from-ref: ${{ steps.collect.outputs.from-ref }}
+    steps:
+      - name: Require main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::운영 배포는 main에서만 실행할 수 있습니다."
+          exit 1
+
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Collect tickets
+        id: collect
+        env:
+          PART: ${{ inputs.part }}
+          SINCE: ${{ inputs.since }}
+        run: |
+          set -euo pipefail
+          bash .github/scripts/release-collect.sh "$PART" "$SINCE" | tee -a "$GITHUB_OUTPUT"
+
+      - name: Verify tickets
+        env:
+          PART: ${{ inputs.part }}
+          KEYS: ${{ steps.collect.outputs.keys }}
+          FROM_REF: ${{ steps.collect.outputs.from-ref }}
+          JIRA_API: https://api.atlassian.com/ex/jira/c11f1c58-d012-4aa1-81d4-013ba6034f83/rest/api/3
+          JIRA_EMAIL: ${{ secrets.JIRA_EMAIL }}
+          JIRA_API_TOKEN: ${{ secrets.JIRA_API_TOKEN }}
+          WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_DEPLOY }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          PART_NAME=$(printf '%s' "$PART" | tr '[:lower:]' '[:upper:]')
+          SHA7=${GITHUB_SHA:0:7}
+          printf '### %s 운영 배포 검증 · %s (%s 이후)\n\n' "$PART_NAME" "$SHA7" "${FROM_REF:-전체 기록}" >> "$GITHUB_STEP_SUMMARY"
+
+          if [ -z "$KEYS" ]; then
+            echo "티켓 없음, 배포 진행" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$JIRA_EMAIL" ] || [ -z "$JIRA_API_TOKEN" ]; then
+            MSG="티켓 상태를 확인할 수 없어 배포를 멈춥니다. secret JIRA_EMAIL, JIRA_API_TOKEN을 등록하세요. 대상: $KEYS"
+            echo "$MSG" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::$MSG"
+            exit 1
+          fi
+
+          # 결과를 issues.json에 이어 붙인다. 400(없는 key가 섞임)이면 1을 돌려주고, 그 밖의 오류는 배포를 멈춘다
+          # shortcut: 한 번에 100개까지만 조회하고 넘친 티켓은 미통과가 된다. 한 배포가 100개를 넘으면 nextPageToken 처리 추가
+          ISSUES="$RUNNER_TEMP/issues.json"; PAGE="$RUNNER_TEMP/page.json"
+          : > "$ISSUES"
+          lookup() {
+            local code
+            code=$(curl -sS --max-time 30 --get "$JIRA_API/search/jql" -u "$JIRA_EMAIL:$JIRA_API_TOKEN" \
+              --data-urlencode "jql=key in ($1)" -d fields=summary,status -d maxResults=100 \
+              -o "$PAGE" -w '%{http_code}') || true
+            case "$code" in
+              200) cat "$PAGE" >> "$ISSUES" ;;
+              400) return 1 ;;
+              *) echo "::error::Jira 조회 실패 (HTTP $code). 토큰 만료나 권한을 확인하세요."; exit 1 ;;
+            esac
+          }
+          # 없는 key가 하나라도 있으면 조회 전체가 400일 수 있어, 그때는 하나씩 조회해 없는 key를 가려낸다
+          lookup "${KEYS// /,}" || for KEY in $KEYS; do lookup "$KEY" || true; done
+
+          ROWS=$(jq -s --arg keys "$KEYS" '
+            (map(.issues[]) | INDEX(.key)) as $found
+            | $keys | split(" ") | map($found[.] as $i | {
+                key: .,
+                title: ($i.fields.summary // "-"),
+                status: ($i.fields.status.name // "찾을 수 없음"),
+                ok: ($i.fields.status.id == "10035" or $i.fields.status.statusCategory.key == "done")
+              })' "$ISSUES")
+
+          jq -r '
+            def cell: gsub("[\r\n]+"; " ") | gsub("(?<c>[\\\\|<\\[`])"; "\\\(.c)");
+            "| 티켓 | 제목 | 상태 | 결과 |", "|---|---|---|---|",
+            (.[] | "| [\(.key)](https://samsik.atlassian.net/browse/\(.key)) | \(.title | cell) | \(.status | cell) | \(if .ok then "✅" else "❌" end) |")
+          ' <<< "$ROWS" >> "$GITHUB_STEP_SUMMARY"
+
+          BLOCKED=$(jq 'map(select(.ok | not))' <<< "$ROWS")
+          if [ "$BLOCKED" = "[]" ]; then
+            echo "모든 티켓 통과: $KEYS"
+            exit 0
+          fi
+          jq -r '.[] | "::error::\(.key) 상태가 Ready To Deploy 또는 Done이 아닙니다 (현재: \(.status))"' <<< "$BLOCKED"
+
+          if [ -z "$WEBHOOK_URL" ]; then
+            echo "웹훅 없음: 알림 생략"
+            exit 1
+          fi
+          # 일반 채널 형식으로 보내고, 실패하면 포럼 채널 형식(thread_name)으로 다시 보낸다. 본문은 디스코드 한도(2000자)에 맞춰 자른다
+          post() { curl -fsS --max-time 30 -X POST "${WEBHOOK_URL}?wait=true" -H "Content-Type: application/json" --data @- > /dev/null; }
+          PAYLOAD=$(jq --arg name "$PART_NAME 배포" --arg heading "$PART_NAME 운영 배포 중단 ⛔ · $SHA7" --arg url "$RUN_URL" '{
+            username: $name,
+            content: ("**\($heading)**\nReady To Deploy가 아닌 티켓이 있습니다.\n\($url)\n"
+              + (map("- \(.key) \(.title) (\(.status))") | join("\n")))[0:1900],
+            allowed_mentions: {parse: []}
+          }' <<< "$BLOCKED")
+          post <<< "$PAYLOAD" ||
+            jq --arg title "$PART_NAME 운영 배포 중단 · $SHA7" '. + {thread_name: $title}' <<< "$PAYLOAD" | post ||
+            echo "::warning::디스코드 알림을 보내지 못했습니다."
+          exit 1

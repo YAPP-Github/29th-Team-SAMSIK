@@ -1,0 +1,53 @@
+# FE 운영 배포 진입점: 티켓 수집·RTD 검증 → 운영 배포 → Done·태그·알림.
+#   수집·검증: release-check.yml (공용), 배포: fe-deploy-prod.yml, 마무리: release-finish.yml (공용)
+#   롤백은 fe-rollback.yml(「FE Rollback」). Jira와 태그를 건드리지 않는다.
+# BE는 같은 모양으로 be-release.yml을 만들고 deploy job만 be-deploy-prd.yml로 바꾼다.
+# secrets(공용 워크플로우가 씀): JIRA_EMAIL, JIRA_API_TOKEN    상태 조회 (읽기 전용 토큰, read:jira-work)
+#                              JIRA_HOOK_DEPLOYED, JIRA_TOKEN_DEPLOYED    Done 전환 (Automation webhook)
+#                              DISCORD_WEBHOOK_DEPLOY    배포 알림 (없으면 생략)
+name: FE Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: '수집 시작 커밋 (fe-deploy-* 태그가 아직 없을 때만, 비우면 전체 기록)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fe-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/release-check.yml
+    with:
+      part: fe
+      since: ${{ inputs.since }}
+    secrets: inherit
+
+  deploy:
+    needs: check
+    uses: ./.github/workflows/fe-deploy-prod.yml
+    permissions:
+      contents: read
+      id-token: write
+    secrets: inherit
+
+  finish:
+    needs: [check, deploy]
+    if: ${{ always() && needs.check.result == 'success' }}
+    uses: ./.github/workflows/release-finish.yml
+    permissions:
+      contents: write
+    with:
+      part: fe
+      keys: ${{ needs.check.outputs.keys }}
+      from-ref: ${{ needs.check.outputs.from-ref }}
+      deploy-result: ${{ needs.deploy.result }}
+    secrets: inherit

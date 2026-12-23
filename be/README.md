@@ -27,7 +27,7 @@ Kotlin + Spring Boot 싱글 모듈 앱
 
 ## 실행
 
-앱은 IDE나 Gradle로 직접 실행, DB만 컨테이너로 실행
+앱은 IDE나 Gradle로 직접 실행, DB와 Redis만 컨테이너로 실행
 
 접속 정보는 저장소에 두지 않고 `be/.env`(Git 추적 안 함)에 각자 작성
 
@@ -39,10 +39,14 @@ Kotlin + Spring Boot 싱글 모듈 앱
 DB_URL=jdbc:postgresql://localhost:5432/<DB 이름>
 DB_USERNAME=<사용자>
 DB_PASSWORD=<비밀번호>
+REDIS_PASSWORD=<비밀번호>
+JWT_SECRET=<openssl rand -base64 48 결과>
+KAKAO_CLIENT_ID=<카카오 REST API 키>
+KAKAO_CLIENT_SECRET=<카카오 Client Secret>
 ```
 
 ```bash
-docker compose up -d                       # 로컬 PostgreSQL (.env 자동 로드)
+docker compose up -d                       # 로컬 PostgreSQL, Redis (.env 자동 로드)
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 curl localhost:8080/actuator/health
 ```
@@ -65,6 +69,12 @@ curl localhost:8080/actuator/health
 | `DB_URL` | JDBC URL, 연결 옵션 제외 (아래 "운영") | 미설정 |
 | `DB_USERNAME` | DB 사용자 | 미설정 |
 | `DB_PASSWORD` | DB 비밀번호 | 미설정 |
+| `REDIS_HOST`, `REDIS_PORT` | Redis 접속 주소 (Refresh Token 저장) | `localhost`, `6379` |
+| `REDIS_PASSWORD` | Redis 비밀번호, `compose.yaml`과 공용 | 빈 값 (`compose.yaml`은 필수) |
+| `JWT_SECRET` | Access Token 서명 키, 32바이트 이상, 환경마다 다른 값 | 미설정 (기동 실패) |
+| `KAKAO_CLIENT_ID` | 카카오 REST API 키 | 빈 값 (로그인만 502) |
+| `KAKAO_CLIENT_SECRET` | 카카오 Client Secret | 빈 값 |
+| `KAKAO_ALLOWED_REDIRECT_URIS` | 허용할 카카오 Redirect URI, 쉼표 구분, 콘솔 등록 값과 동일 | `local`은 `http://localhost:3000/oauth/kakao/callback`, 그 밖은 빈 값 |
 | `CORS_ALLOWED_ORIGINS` | 허용할 FE origin, 쉼표 구분 (예: `https://app.example.com`) | `local`은 `http://localhost:3000`, 그 밖은 빈 값 |
 | `SERVER_PORT` | 서버 포트 (Spring Boot 기본 바인딩) | `8080` |
 | `JAVA_TOOL_OPTIONS` | JVM 옵션, 바꿀 때만 지정 (아래 "컨테이너") | 이미지 기본값 |
@@ -131,7 +141,7 @@ curl localhost:8080/actuator/health
 | DB 연결, 소켓 | 연결 3초, 소켓 30초, TCP keep-alive | `DB_URL`이 아니라 `application.yaml`의 `data-source-properties`로 고정, 운영자의 누락 불가 |
 | 트랜잭션 | 기본 10초, 초과는 503 | 쿼리도 같은 시간에 취소 |
 | 로그 | `dev`, `prod`는 ECS JSON(stdout), `requestId` 필드 | CloudWatch Logs Insights에서 필드로 검색 |
-| 프록시 신뢰 | `X-Forwarded-*` 신뢰 | nginx가 `proxy_set_header`로 `X-Forwarded-For/Proto/Host`를 직접 넣어야 하고(클라이언트 값은 덮어씀), 보안 그룹은 443(80)만 열고 8080은 닫아야 함 |
+| 프록시 신뢰 | `X-Forwarded-*` 신뢰 | nginx가 `proxy_set_header`로 `X-Forwarded-For/Proto/Host`를 직접 넣어야 하고(클라이언트 값은 덮어씀), 보안 그룹은 80, 443만 열고 8080은 닫아야 함 |
 
 ### 의도적으로 두지 않은 것
 
@@ -140,7 +150,7 @@ curl localhost:8080/actuator/health
 - DB 접속 보안: 코드 변경 없이 운영에서 결정
   - `DB_URL`에 `sslmode=verify-full`과 RDS CA 지정 권장 (pgjdbc 기본 `prefer`는 검증 안 함)
   - Flyway가 앱 계정으로 DDL을 실행하므로 앱 계정은 DDL 권한 보유, 분리하려면 `spring.flyway.user` 등으로 별도 계정 구성
-- `WWW-Authenticate` 헤더: 401에 없음, 인증 방식 확정 때 결정
+- `WWW-Authenticate` 헤더: 401에 없음, FE는 `code`로 분기
 - 잘못된 `CORS_ALLOWED_ORIGINS`(끝 쉼표 포함): 기동 실패 (fail-closed), 조용한 개방과 차단 방지
 
 ## API 명세와 FE 연동
@@ -174,7 +184,10 @@ curl localhost:8080/actuator/health
 | `VALIDATION_FAILED` | 400 | 입력 오류 (본문, 쿼리, 헤더, 쿠키, 파트, JSON 형식) | 포함, 필드를 특정할 수 없으면 빈 배열 |
 | `BAD_REQUEST` | 400 | 입력 값이 아닌 요청 형식 오류 (비정상 URL, 헤더, Content-Length, 메서드) | 미포함 |
 | `AUTHENTICATION_REQUIRED` | 401 | 로그인 필요 | 미포함 |
+| `AUTH_TOKEN_EXPIRED` | 401 | Access Token 만료, 재발급 후 재시도 | 미포함 |
+| `AUTH_TOKEN_INVALID` | 401 | 잘못된 Access Token | 미포함 |
 | `ACCESS_DENIED` | 403 | 권한 부족 | 미포함 |
+| `AUTH_CSRF_REJECTED` | 403 | `/auth/**`의 `Origin`이나 `X-Requested-With` 헤더 오류 | 미포함 |
 | `NOT_FOUND` | 404 | 없는 경로 (인증 후에만 도달, 인증 전에는 401) | 미포함 |
 | `METHOD_NOT_ALLOWED` | 405 | GET, POST 외 메서드나 경로에 맞지 않는 메서드 | 미포함 |
 | `NOT_ACCEPTABLE` | 406 | 지원하지 않는 응답 형식 요청 | 미포함 |
@@ -226,24 +239,26 @@ curl localhost:8080/actuator/health
 
 ### 인증과 CORS
 
-- 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health`와 `/actuator/health/liveness` 외 모두 401 (없는 경로도 404가 아니라 401)
+- 인증: Access Token은 응답 본문으로 받아 `Authorization: Bearer` 헤더로 전송, Refresh Token은 HttpOnly 쿠키
+- 인증 없는 호출은 `/actuator/health`, `/actuator/health/liveness`, `/auth/kakao/login`, `/auth/refresh`, `/auth/logout` 외 모두 401 (없는 경로도 404가 아니라 401)
   - 예외: 명세 노출이 켜진 환경(현재 `local`, `dev`)의 `/v3/api-docs*`, `/swagger-ui*`
 - 고정 `code`
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
   - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
-  - 401은 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
+  - 401 `AUTH_TOKEN_EXPIRED`: `/auth/refresh`로 재발급 후 재시도
+  - 재발급은 한 번에 하나만 전송, 응답을 못 받았으면 30초 안에 한 번만 재시도 (그 밖에는 재사용으로 판정해 로그아웃)
+  - 그 밖의 401과 재발급 실패는 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
 - 브라우저의 `Content-Type: application/json` 요청은 preflight(OPTIONS)가 먼저 감
   - preflight는 인증 없이 응답, 결과는 1시간까지 브라우저가 캐시 (브라우저별 상한 적용)
-  - 허용 헤더는 `Content-Type`, `Authorization`만
+  - 허용 헤더는 `Content-Type`, `Authorization`, `X-Requested-With`만
     - 서버는 preflight에 허용 목록의 헤더만 응답, 그 밖의 헤더가 든 요청은 브라우저가 차단 (서버가 오류 본문을 돌려주지 않음)
   - 허용 메서드는 GET, POST만
 - 허용된 origin의 401, 403 응답에도 CORS 헤더가 붙어 본문 읽기 가능
 - 응답 헤더 `X-Request-Id`는 `Access-Control-Expose-Headers`로 노출되어 JS에서 읽기 가능
 - 허용되지 않은 origin은 403 평문(`Invalid CORS request`)이며 응답을 읽을 수 없고 fetch는 `TypeError`
   -> 새 FE 도메인(프리뷰 포함)은 BE의 `CORS_ALLOWED_ORIGINS`에 추가해야 호출 가능
-- 지금은 쿠키를 쓰지 않으므로 `credentials: "include"` 금지
-  - BE가 `Access-Control-Allow-Credentials`를 응답하지 않아 CORS로 거절
-  - refresh token HttpOnly 쿠키 도입 PR에서 BE가 `true`로 바꾸고 FE가 `include`로 전환
+- `/auth/**` 요청에는 `credentials: "include"`와 `X-Requested-With: nugett` 헤더 필수
+  - 헤더가 없거나 허용 origin이 아니면 403 `AUTH_CSRF_REJECTED`
 - 기본 URL과 경로를 이어 붙일 때 `//` 금지 (끝 `/`가 있는 `baseUrl`과 `/`로 시작하는 경로)
   - 보안 필터가 `//`와 `;`가 든 경로를 400으로 거절, 이 응답은 CORS 헤더가 없어 브라우저의 본문 읽기 불가
 
@@ -362,7 +377,7 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
   - 네트워크, CORS 실패와 연결 종료: `ApiError(0, null, null)`, 원인은 `cause`
   - 요청 취소(`AbortError`)는 그대로 throw
 - `NEXT_PUBLIC_API_BASE_URL` 미설정 시 호출 때 즉시 실패
-- 인증 도입 뒤 `Authorization` 헤더와 `credentials: "include"`는 `fetch` 호출부에 추가
+- 인증: `Authorization` 헤더, `/auth/**`의 `credentials: "include"`와 `X-Requested-With: nugett`은 `fetch` 호출부에 추가
 
 React Hook Form 연동 예시
 
@@ -406,31 +421,69 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 
 ## 배포
 
-DEV는 ECS(EC2 `t4g` 1대)에 배포한다. Actions → **BE Deploy Dev** → Run workflow에서 브랜치를 골라 수동 실행한다.
+앞단에 nginx(80번, `CERT_DOMAIN`이 있으면 443번도. 아래 "HTTPS")를 두고 앱은 그 뒤에서 받는다. DEV는 ECS(EC2 `t4g.small` 1대), PRD는 ECS(EC2 `t4g.medium` 1대)에 배포한다. Actions에서 **BE Deploy Dev** 또는 **BE Deploy Prd**를 Run workflow로 수동 실행한다. DEV는 브랜치를 고르고, PRD는 main에서만 실행된다.
 
 | 파일 | 역할 |
 |---|---|
-| `.github/workflows/be-deploy-dev.yml` | 빌드, ECR push, Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
-| `deploy/task-definition.dev.json` | Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}`을 채운다 |
+| `.github/workflows/be-deploy-dev.yml` | DEV: 앱 빌드·ECR push, nginx 이미지(바뀐 경우만), Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
+| `.github/workflows/be-deploy-prd.yml` | PRD: nginx(바뀐 경우만) → blue → green 순서 배포 |
+| `deploy/task-definition.{dev,prd}.json` | 앱 Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}` 등을 채운다 |
+| `deploy/task-definition.redis.json` | DEV Redis Task Definition 템플릿 |
+| `deploy/task-definition.nginx.json` | nginx Task Definition 템플릿. DEV와 PRD가 함께 쓴다 |
+| `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
-- 무중단 배포가 아니다. `hostPort` 8080 고정이라 기존 Task를 내린 뒤 새 Task를 띄운다.
+- DEV는 무중단이 아니다. 앱 Task가 1개라 기존 Task를 내린 뒤 새 Task를 띄우는 동안 잠깐 끊긴다.
+- DEV Redis는 앱과 별도 Task로 뜨고, 설정이 바뀔 때만 다시 배포한다. 데이터는 서버 디스크(`/opt/samsik-redis`)에 남는다.
+- PRD는 앱 Task 2개(blue 8080, green 8081)를 하나씩 갱신한다. blue를 갱신하는 동안 nginx가 요청을 green으로 보내고, blue가 성공해야 green을 갱신한다. blue가 실패하면 green은 이전 버전으로 계속 응답한다.
+- nginx를 재배포하는 동안은 DEV와 PRD 모두 80, 443번 포트가 잠깐 끊긴다. nginx 폴더가 바뀌지 않은 커밋은 nginx 배포를 건너뛴다.
 - 새 Task가 헬스체크를 계속 실패하면 Circuit Breaker가 이전 리비전으로 되돌리고 워크플로는 실패한다. 되돌릴 리비전이 없으면 수동 복구가 필요하다.
 - 같은 커밋을 다시 배포하면 빌드하지 않고 ECR의 기존 이미지를 쓴다.
 
 미리 있어야 하는 것
 
-- GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
-- AWS: ECR `samsik-be-dev`(태그 immutable), ECS 클러스터 `samsik-dev`, 실행 Role `samsik-dev-ecs-task-exec`, 로그 그룹 `/ecs/samsik-be-dev`, EC2 보안 그룹의 8080 인바운드
-- ECS Service `samsik-be-dev`는 없으면 첫 배포 때 만든다
+- GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
+- AWS 공통: ECS 클러스터 `samsik-dev`·`samsik-prd`, 실행 Role `samsik-{dev,prd}-ecs-task-exec`
+- SSM Parameter Store(SecureString, DEV): `/samsik/dev/be/` 아래 `JWT_SECRET`, `REDIS_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`
+- 실행 Role `samsik-dev-ecs-task-exec`에 위 파라미터의 `ssm:GetParameters` 권한
+- ECR(태그 immutable): 앱 `samsik-be-dev`, `samsik-be-prd`, nginx `samsik-nginx-dev`, `samsik-nginx-prd`
+- 로그 그룹: `/ecs/samsik-be-dev`, `/ecs/samsik-be-prd`, `/ecs/samsik-nginx-dev`, `/ecs/samsik-nginx-prd`. 태스크 정의에 `awslogs-create-group`이 없어 미리 만들어야 한다
+- EC2 보안 그룹: 80, 443 인바운드만 연다(80은 HTTPS 리다이렉트와 인증서 검증에도 쓴다). 8080, 8081은 같은 호스트의 nginx만 접근하므로 닫는다
+- ECS Service(`samsik-be-dev`, `samsik-redis-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
 
 바꿀 때
 
-- 프로파일·환경변수: Task Definition의 `environment`. 지금은 `dev,nodb`. DEV DB가 생기면 `dev`로 바꾸고 `DB_*`는 `secrets`(Parameter Store)로 넣는다
-- EC2에서 받는 포트: `hostPort`만 바꾸고 보안 그룹을 맞춘다. 컨테이너 포트는 8080 그대로 둔다
+- 프로파일·환경변수: 앱 Task Definition의 `environment`. 지금은 `dev,nodb`. DEV DB가 생기면 `dev`로 바꾸고 `DB_*`는 `secrets`(Parameter Store)로 넣는다
+- 앱이 받는 호스트 포트: 앱 Task Definition의 `hostPort`와 nginx의 `UPSTREAM_PORTS`를 함께 바꾼다. 컨테이너 포트는 8080 그대로 둔다
 - 메모리: `memory`(MiB). JVM 힙은 그 75%
 - 리전·리소스 이름: 워크플로의 `env`
 
-실패하면 워크플로 로그의 에러 메시지, ECS 콘솔의 중지된 Task 사유, CloudWatch `/ecs/samsik-be-dev` 로그 순으로 본다.
+### HTTPS
+
+nginx가 Let's Encrypt 인증서로 443에서 TLS를 종단한다. 저장소 변수 `BE_DEV_CERT_DOMAIN`, `BE_PRD_CERT_DOMAIN`이 켜고 끈다.
+
+| `CERT_DOMAIN` | 동작 |
+|---|---|
+| 비어 있음 | HTTP만. 80번에서 앱으로 프록시한다 (도메인이 생기기 전) |
+| 있음 | 80번은 `https://`로 301 리다이렉트, 443에서 TLS 종단. `/nginx-health`(ECS 헬스체크)와 `/.well-known/acme-challenge/`는 80번에서 그대로 답한다 |
+
+- 발급과 갱신: nginx 컨테이너 안의 certbot(HTTP-01, webroot). 기동 직후 한 번, 이후 crond가 매일 03:17, 15:17(UTC)에 돌린다(`deploy/nginx/cert.sh`). 인증서가 없으면 발급, 있으면 만료 30일 전부터 갱신하고 nginx를 reload한다
+- 인증서가 없을 때: 임시 자체 서명 인증서로 nginx를 먼저 띄우고, 발급되면 reload한다. 첫 발급이 실패해도 다음 cron에서 다시 시도한다
+- 인증서 위치: 호스트 `/opt/letsencrypt` → 컨테이너 `/etc/letsencrypt`. 재배포해도 남는다. EC2를 새로 만들면 비어 있어 다시 발급한다
+- 발급 한도: 같은 도메인에 주 5회. 처음 확인은 `BE_*_CERT_STAGING=1`(staging, 브라우저가 신뢰하지 않음)로 하고(빈 값과 `1`만 받는다. `true` 같은 값은 기동 실패), 값을 지우고 재배포하면 실서버 인증서로 다시 받는다
+- 로그: 발급·갱신 결과는 `/ecs/samsik-nginx-*`에 `cert:`로 시작하는 줄로 남는다. Let's Encrypt는 만료 알림 메일을 보내지 않으므로 실패 줄(`cert: 발급 실패`)을 감시한다
+- 이메일은 등록하지 않는다(`--register-unsafely-without-email`)
+
+켜는 순서
+
+1. EC2에 EIP를 붙이고, 보안 그룹에 443을 연다 (도메인 전에 해도 된다)
+2. DNS A 레코드(`api.`, `api-dev.` 등)를 EIP로 연결하고 `dig`로 확인한다
+3. DEV: 변수 `BE_DEV_CERT_DOMAIN`, `BE_DEV_CERT_STAGING=1`을 넣고 배포해 로그에서 `cert: 발급 완료`를 확인한다
+4. DEV: `BE_DEV_CERT_STAGING`을 지우고 재배포한다. 브라우저에서 `https://<도메인>/actuator/health`
+5. PRD도 같은 순서로 하고, FE의 API 주소와 `CORS_ALLOWED_ORIGINS`(https origin)를 맞춘다
+
+수동 발급·갱신: EC2에서 `docker exec <nginx 컨테이너> cert.sh renew`
+
+실패하면 워크플로 로그의 에러 메시지, ECS 콘솔의 중지된 Task 사유, CloudWatch `/ecs/samsik-be-*`, `/ecs/samsik-nginx-*` 로그 순으로 본다.
 
 ## 검증
 
