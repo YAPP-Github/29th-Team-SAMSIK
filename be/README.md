@@ -246,7 +246,7 @@ curl localhost:8080/actuator/health
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
   - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
   - 401 `AUTH_TOKEN_EXPIRED`: `/auth/refresh`로 재발급 후 재시도
-  - 재발급은 한 번에 하나만 전송, 응답을 못 받았으면 30초 안에 재시도 (그 뒤에는 재사용으로 판정해 로그아웃)
+  - 재발급은 한 번에 하나만 전송, 응답을 못 받았으면 30초 안에 한 번만 재시도 (그 밖에는 재사용으로 판정해 로그아웃)
   - 그 밖의 401과 재발급 실패는 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
 - 브라우저의 `Content-Type: application/json` 요청은 preflight(OPTIONS)가 먼저 감
   - preflight는 인증 없이 응답, 결과는 1시간까지 브라우저가 캐시 (브라우저별 상한 적용)

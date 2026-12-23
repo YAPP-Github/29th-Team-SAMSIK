@@ -21,7 +21,7 @@ import java.util.UUID
  *
  * - auth:rt:{hash}          유효한 토큰, 값은 RefreshSession JSON, TTL = family 남은 시간
  * - auth:rt-used:{hash}     이미 쓴 토큰 표시(재사용 탐지), 값은 familyId
- * - auth:rt-grace:{hash}    이 토큰을 바꿔 준 새 토큰의 해시, 30초만 보관(응답이 끊긴 재요청 허용)
+ * - auth:rt-grace:{hash}    이 토큰을 바꿔 준 새 토큰의 해시, 30초만 보관(응답이 끊긴 재요청을 한 번 허용)
  * - auth:family:{familyId}  family에 속한 토큰 해시 집합(전체 폐기용)
  *
  * family 만료는 로그인 시점 기준 절대 만료이며 rotation으로 연장하지 않는다.
@@ -72,7 +72,8 @@ class RefreshTokenStore(
     /**
      * 재발급: 쓴 토큰을 원자적으로 꺼내고 같은 family로 새 토큰을 발급한다.
      * 응답이 끊겨 새 토큰을 받지 못한 클라이언트를 위해, 유예 시간 안에 같은 토큰이 다시 오고
-     * 먼저 준 새 토큰이 아직 쓰이지 않았으면 새 토큰을 한 번 더 발급한다.
+     * 먼저 준 새 토큰이 아직 쓰이지 않았으면 한 번만 다시 발급한다.
+     * 이때 먼저 준 토큰은 쓴 것으로 표시해, 유효한 토큰을 하나로 유지하고 누군가 쓰면 재사용으로 탐지한다.
      */
     fun rotate(token: String): RotateResult {
         val hash = hash(token)
@@ -85,6 +86,7 @@ class RefreshTokenStore(
                 clock.instant().epochSecond.toString(),
                 GRACE.seconds.toString(),
                 tokenKey(""),
+                usedKey(""),
                 familyKey(""),
             )
         return when (result.firstOrNull()) {
@@ -181,20 +183,22 @@ class RefreshTokenStore(
         val ROTATE_SCRIPT: RedisScript<List<String>> =
             RedisScript.of(
                 """
-                local newHash, now, grace, tokenPrefix, familyPrefix = unpack(ARGV)
+                local newHash, now, grace, tokenPrefix, usedPrefix, familyPrefix = unpack(ARGV)
                 local v = redis.call('GETDEL', KEYS[1])
-                local first = v
+                local discarded = nil
                 if not v then
                   local familyId = redis.call('GET', KEYS[2])
                   if not familyId then return {'NONE'} end
-                  local successor = redis.call('GET', KEYS[3])
-                  v = successor and redis.call('GET', tokenPrefix .. successor)
+                  discarded = redis.call('GETDEL', KEYS[3])
+                  v = discarded and redis.call('GETDEL', tokenPrefix .. discarded)
                   if not v then return {'REUSED', familyId} end
                 end
                 local session = cjson.decode(v)
                 local ttl = session.familyExpiresAt - tonumber(now)
                 if ttl <= 0 then return {'NONE'} end
-                if first then
+                if discarded then
+                  redis.call('SET', usedPrefix .. discarded, session.familyId, 'EX', ttl)
+                else
                   redis.call('SET', KEYS[2], session.familyId, 'EX', ttl)
                   redis.call('SET', KEYS[3], newHash, 'EX', math.min(tonumber(grace), ttl))
                 end

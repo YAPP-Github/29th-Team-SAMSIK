@@ -33,6 +33,8 @@ class RefreshTokenStoreTest(
 
     private fun graceKey(token: String) = "auth:rt-grace:${sha256(token)}"
 
+    private fun isValid(token: String) = redis.hasKey("auth:rt:${sha256(token)}")
+
     /** 유예 시간이 지난 상태로 만든다 */
     private fun endGrace(token: String) = assertTrue(redis.delete(graceKey(token)))
 
@@ -58,7 +60,7 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `유예 시간 안에 같은 토큰이 다시 오면 새 토큰을 한 번 더 준다`() {
+    fun `유예 시간 안에 같은 토큰이 다시 오면 새 토큰을 한 번 더 주고 먼저 준 토큰은 폐기한다`() {
         val user = newUser()
         val issued = store.issue(user)
         val first = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
@@ -67,6 +69,7 @@ class RefreshTokenStoreTest(
 
         assertNotEquals(first.token, retry.token)
         assertEquals(user, retry.user)
+        assertFalse(isValid(first.token))
         assertIs<RotateResult.Rotated>(store.rotate(retry.token))
     }
 
@@ -90,11 +93,20 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `유예로 받은 토큰도 재사용이 탐지되면 함께 폐기된다`() {
+    fun `유예로 폐기한 토큰이 쓰이면 Reused이고 유예로 준 토큰도 폐기된다`() {
+        val issued = store.issue(newUser())
+        val first = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+        val retry = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
+
+        assertEquals(RotateResult.Reused, store.rotate(first.token))
+        assertEquals(RotateResult.NotFound, store.rotate(retry.token))
+    }
+
+    @Test
+    fun `유예 재요청은 한 번만 받고, 또 오면 Reused이고 유예로 준 토큰도 폐기된다`() {
         val issued = store.issue(newUser())
         store.rotate(issued.token)
         val retry = assertIs<RotateResult.Rotated>(store.rotate(issued.token))
-        endGrace(issued.token)
 
         assertEquals(RotateResult.Reused, store.rotate(issued.token))
         assertEquals(RotateResult.NotFound, store.rotate(retry.token))
@@ -125,16 +137,17 @@ class RefreshTokenStoreTest(
     }
 
     @Test
-    fun `같은 토큰으로 동시에 rotate해도 재사용으로 판정하지 않는다`() {
+    fun `같은 토큰으로 동시에 두 번 rotate해도 유효한 토큰은 하나만 남는다`() {
         val issued = store.issue(newUser())
-        val pool = Executors.newFixedThreadPool(8)
+        val pool = Executors.newFixedThreadPool(2)
         val results =
             try {
-                pool.invokeAll(List(8) { Callable { store.rotate(issued.token) } }).map { it.get() }
+                pool.invokeAll(List(2) { Callable { store.rotate(issued.token) } }).map { it.get() }
             } finally {
                 pool.shutdown()
             }
-        results.forEach { assertIs<RotateResult.Rotated>(it) }
+        val tokens = results.map { assertIs<RotateResult.Rotated>(it).token }
+        assertEquals(1, tokens.count(::isValid))
     }
 
     @Test

@@ -71,7 +71,7 @@ class AuthController(
         summary = "Access Token 재발급",
         description =
             "X-Requested-With: nugett 헤더가 필요하다. " +
-                "refresh_token 쿠키를 읽고 새 쿠키로 교체한다. 응답을 받지 못했으면 30초 안에 같은 쿠키로 다시 보낼 수 있다.",
+                "refresh_token 쿠키를 읽고 새 쿠키로 교체한다. 응답을 받지 못했으면 30초 안에 같은 쿠키로 한 번만 다시 보낼 수 있다.",
     )
     @ApiResponse(
         responseCode = "401",
