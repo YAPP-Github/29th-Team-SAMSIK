@@ -140,10 +140,17 @@ export async function restoreSession() {
   }
 }
 
+/** 지금 로그인한 계정. 비회원과 확인 중은 null */
+const currentMember = () => {
+  const session = getSession();
+  return session.status === "member" ? session.member.id : null;
+};
+
 /** 모든 API 요청이 지나는 함수. 화면에서는 직접 부르지 않고 생성된 훅을 쓴다 */
 export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
   if (url.startsWith(AUTH_PATH)) return withAuthLock(() => request<T>(url, init));
   const token = getAccessToken();
+  const member = currentMember();
   try {
     return await request<T>(url, init, token);
   } catch (e) {
@@ -155,6 +162,8 @@ export async function fetcher<T>(url: string, init?: RequestInit): Promise<T> {
     }
     // 기다리는 사이 다른 요청이 이미 새 토큰을 받았으면 그것으로 다시 보낸다
     if (getAccessToken() === token) await refreshSession();
+    // 그 사이 다른 계정으로 바뀌었으면 이전 계정의 요청을 새 계정으로 보내지 않는다
+    if (currentMember() !== member) throw e;
     return request<T>(url, init, getAccessToken());
   }
 }
