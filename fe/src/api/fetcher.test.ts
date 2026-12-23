@@ -227,3 +227,22 @@ test("새로 로그인한 뒤 도착한 무효 응답은 새 로그인을 지우
   await assert.rejects(request, { code: "AUTH_TOKEN_INVALID" });
   assert.equal(getAccessToken(), "new");
 });
+
+test("다른 계정으로 바뀐 뒤 도착한 만료 응답은 새 계정으로 다시 보내지 않는다", async () => {
+  signIn({ accessToken: "a-token", expiresIn: 1800, member: { ...member, id: "a" } });
+  const server = heldServer();
+  const rejected = assert.rejects(fetcher("/questions", { method: "POST" }), {
+    code: "AUTH_TOKEN_EXPIRED",
+  });
+  await settle();
+  signOut();
+  signIn({ accessToken: "b-token", expiresIn: 1800, member: { ...member, id: "b" } });
+  server.take("/questions").respond(problem(401, "AUTH_TOKEN_EXPIRED"));
+  await settle();
+
+  assert.deepEqual(
+    server.pending.map((p) => p.path),
+    [],
+  );
+  await rejected;
+});
