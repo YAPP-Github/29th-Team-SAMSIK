@@ -37,6 +37,10 @@
 
   --color-green-500: #03b26c;
 
+  /* 카카오 로그인 버튼. 카카오 디자인 가이드에서 정한 값이라 PD 팔레트와 별개다 */
+  --color-kakao: #fee500;
+  --color-kakao-label: rgb(0 0 0 / 0.85);
+
   /* 별칭 */
   --color-background: var(--color-white);
   --color-foreground: var(--color-grey-900);

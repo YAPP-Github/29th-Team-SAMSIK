@@ -3,6 +3,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { useEffect, useState, type ReactNode } from "react";
 import { ApiError, restoreSession } from "@/api/fetcher";
+import { RouteGuard } from "@/components/RouteGuard";
 
 function createQueryClient() {
   return new QueryClient({
@@ -22,5 +23,9 @@ export function Providers({ children }: { children: ReactNode }) {
   useEffect(() => {
     void restoreSession();
   }, []);
-  return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
+  return (
+    <QueryClientProvider client={queryClient}>
+      <RouteGuard>{children}</RouteGuard>
+    </QueryClientProvider>
+  );
 }

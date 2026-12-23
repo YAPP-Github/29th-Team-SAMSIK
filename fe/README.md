@@ -22,10 +22,11 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 
    http://localhost:3000 에서 확인한다.
 
-3. API를 호출하려면 `fe/.env.local`에 BE 주소를 넣고 개발 서버를 다시 띄운다. 끝에 `/`를 붙이지 않는다.
+3. API를 호출하려면 `fe/.env.local`에 BE 주소와 카카오 REST API 키(BE의 `KAKAO_CLIENT_ID`와 같은 값)를 넣고 개발 서버를 다시 띄운다. 주소 끝에 `/`를 붙이지 않는다.
 
    ```sh
    NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+   NEXT_PUBLIC_KAKAO_CLIENT_ID=<카카오 REST API 키>
    ```
 
    이 값은 빌드할 때 코드에 박히고 브라우저에 공개된다. 비밀값을 넣지 않는다.
