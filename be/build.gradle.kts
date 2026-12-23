@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.springframework.boot.gradle.plugin.SpringBootPlugin
 
 plugins {
@@ -27,14 +28,18 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
+    implementation("org.springframework.boot:spring-boot-starter-security")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
     runtimeOnly("org.postgresql:postgresql")
 
     testImplementation("org.springframework.boot:spring-boot-starter-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+    testImplementation("org.springframework.boot:spring-boot-starter-security-test")
     testImplementation("org.springframework.boot:spring-boot-testcontainers")
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("org.jetbrains.kotlin:kotlin-test-junit5")
@@ -66,4 +71,39 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // 개발자 셸의 DB 접속 정보와 Spring 설정이 테스트로 새어 실제 DB에 붙는 일을 막는다
+    val dbEnvironment = setOf("DB_URL", "DB_USERNAME", "DB_PASSWORD")
+    environment.keys
+        .filter { it.startsWith("SPRING") || it in dbEnvironment }
+        .forEach { environment.remove(it) }
+    testLogging {
+        exceptionFormat = TestExceptionFormat.FULL
+        events("failed")
+    }
+}
+
+tasks.test {
+    useJUnitPlatform {
+        excludeTags("export")
+    }
+}
+
+tasks.register<Test>("generateOpenApi") {
+    description = "OpenAPI 명세를 spec/openapi.yaml로 생성"
+    group = "documentation"
+    testClassesDirs =
+        sourceSets.test
+            .get()
+            .output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("export")
+    }
+    systemProperty(
+        "openapi.output",
+        layout.projectDirectory
+            .file("spec/openapi.yaml")
+            .asFile.absolutePath,
+    )
+    outputs.upToDateWhen { false }
 }

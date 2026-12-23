@@ -1,0 +1,161 @@
+# ECS 서비스 하나를 배포하고 결과를 판정한다.
+#   1. 렌더링: Task Definition 템플릿의 ${...}를 variables와 AWS_ACCOUNT_ID, AWS_REGION으로 채운다
+#   2. 변경 확인(skip-unchanged): 렌더링 결과의 해시를 현재 리비전의 태그와 비교해 같으면 건너뛴다
+#   3. 등록: 새 리비전을 등록하고 해시를 태그(template-sha256)로 남긴다
+#   4. Service 갱신: 있으면 새 리비전으로 바꾸고, 없으면 만든다. 어느 쪽이든 Task를 1개로 맞춘다(90-stop.sh로 0이 된 서비스도 다시 뜬다). 배포 설정(Circuit Breaker 자동 롤백)을 함께 맞춘다
+#   5. 롤아웃 확인: rolloutState가 COMPLETED나 FAILED가 될 때까지 15초마다 확인한다(최대 15분)
+# 결과(result)
+#   success      새 리비전이 PRIMARY로 배포됨
+#   skipped      바뀐 것이 없어 배포하지 않음
+#   rolled_back  새 리비전이 실패해 Circuit Breaker가 이전 리비전으로 되돌림
+#   failed       새 리비전이 실패했고 되돌릴 리비전이 없음(최초 배포 등), 수동 복구 필요
+#   timed_out    15분 안에 판정이 나지 않음, 진행 중이거나 롤백 중일 수 있어 ECS에서 확인 필요
+# success, skipped가 아니어도 이 action은 실패하지 않는다. 호출하는 쪽이 result를 보고 다음 단계와 실패 여부를 정한다.
+# AWS API 호출 자체가 실패하면(권한, 리소스 없음) 이 action이 실패하고 result는 비어 있다.
+name: ECS deploy
+description: Task Definition을 등록하고 ECS 서비스를 갱신한 뒤 롤아웃 결과를 판정한다
+
+inputs:
+  cluster:
+    description: ECS 클러스터 이름
+    required: true
+  service:
+    description: ECS 서비스 이름
+    required: true
+  template:
+    description: Task Definition 템플릿 경로
+    required: true
+  variables:
+    description: 템플릿에 채울 값, 한 줄에 KEY=VALUE 하나
+    default: ""
+  skip-unchanged:
+    description: true면 현재 리비전과 렌더링 결과가 같을 때 배포를 건너뛴다
+    default: "false"
+  deployment-configuration:
+    description: Service 배포 설정. 기본은 EC2 1대에 Task 1개라 기존 Task를 먼저 내린다
+    default: minimumHealthyPercent=0,maximumPercent=100,deploymentCircuitBreaker={enable=true,rollback=true}
+
+outputs:
+  result:
+    description: success | skipped | rolled_back | failed | timed_out
+    value: ${{ steps.deploy.outputs.result }}
+  task-definition:
+    description: 이번에 배포한(건너뛰었으면 현재) 리비전 ARN
+    value: ${{ steps.deploy.outputs.task-definition }}
+  primary:
+    description: 롤아웃이 끝난 뒤 PRIMARY 리비전 ARN
+    value: ${{ steps.deploy.outputs.primary }}
+  reason:
+    description: success, skipped가 아닐 때의 사유
+    value: ${{ steps.deploy.outputs.reason }}
+
+runs:
+  using: composite
+  steps:
+    - name: Deploy ${{ inputs.service }}
+      id: deploy
+      shell: bash
+      env:
+        CLUSTER: ${{ inputs.cluster }}
+        SERVICE: ${{ inputs.service }}
+        TEMPLATE: ${{ inputs.template }}
+        VARIABLES: ${{ inputs.variables }}
+        SKIP_UNCHANGED: ${{ inputs.skip-unchanged }}
+        DEPLOYMENT_CONFIGURATION: ${{ inputs.deployment-configuration }}
+      run: |
+        set -euo pipefail
+        out() { echo "$1=$2" >> "$GITHUB_OUTPUT"; }
+
+        # 1. 렌더링. 템플릿의 다른 $ 문자열은 건드리지 않도록 채울 이름만 envsubst에 넘긴다
+        AWS_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+        export AWS_ACCOUNT_ID AWS_REGION
+        NAMES='${AWS_ACCOUNT_ID} ${AWS_REGION}'
+        while IFS= read -r line; do
+          [ -z "$line" ] && continue
+          name="${line%%=*}"
+          export "$name=${line#*=}"
+          NAMES="$NAMES \${$name}"
+        done <<< "$VARIABLES"
+        envsubst "$NAMES" < "$TEMPLATE" > "$RUNNER_TEMP/taskdef-$SERVICE.json"
+        if grep -q '\${' "$RUNNER_TEMP/taskdef-$SERVICE.json"; then
+          echo "::error::채우지 않은 값이 남아 있음: $(grep -o '\${[A-Z_]*}' "$RUNNER_TEMP/taskdef-$SERVICE.json" | sort -u | tr '\n' ' ')"
+          exit 1
+        fi
+        HASH=$(jq -S -c . "$RUNNER_TEMP/taskdef-$SERVICE.json" | sha256sum | cut -c1-64)
+
+        describe() {
+          aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query "$1" --output text
+        }
+        read -r STATUS CURRENT DESIRED < <(describe 'services[0].[status, taskDefinition, desiredCount]')
+
+        # 2. 변경 확인. 서비스가 0으로 내려가 있으면(90-stop.sh) 같아도 배포해서 다시 띄운다
+        if [ "$SKIP_UNCHANGED" = "true" ] && [ "$STATUS" = "ACTIVE" ] && [ "$DESIRED" -ge 1 ]; then
+          CURRENT_HASH=$(aws ecs describe-task-definition --task-definition "$CURRENT" --include TAGS \
+            --query "tags[?key=='template-sha256'] | [0].value" --output text)
+          if [ "$CURRENT_HASH" = "$HASH" ]; then
+            echo "바뀐 것이 없어 건너뜀: $SERVICE (${CURRENT##*/})"
+            out result skipped; out task-definition "$CURRENT"; out primary "$CURRENT"
+            exit 0
+          fi
+        fi
+
+        # 3. 등록
+        ARN=$(aws ecs register-task-definition --cli-input-json "file://$RUNNER_TEMP/taskdef-$SERVICE.json" \
+          --tags key=template-sha256,value="$HASH" --query taskDefinition.taskDefinitionArn --output text)
+        out task-definition "$ARN"
+        echo "등록: $ARN"
+
+        # 4. Service 갱신
+        if [ "$STATUS" = "ACTIVE" ]; then
+          aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$ARN" \
+            --desired-count 1 \
+            --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
+          echo "Service 갱신: $SERVICE"
+        else
+          aws ecs create-service --cluster "$CLUSTER" --service-name "$SERVICE" --task-definition "$ARN" \
+            --desired-count 1 --launch-type EC2 \
+            --deployment-configuration "$DEPLOYMENT_CONFIGURATION" > /dev/null
+          echo "Service 생성: $SERVICE"
+        fi
+
+        # 5. 롤아웃 확인. wait services-stable은 running 수만 봐서 롤백이 끝난 상태에서도 통과하므로 쓰지 않는다
+        THIS="services[0].deployments[?taskDefinition=='${ARN}'] | [0]"
+        ROLLOUT=""
+        for i in $(seq 1 60); do
+          read -r DSTATUS ROLLOUT RUNNING FAILED < <(describe "$THIS.[status, rolloutState, runningCount, failedTasks]")
+          echo "[$i] $SERVICE $DSTATUS $ROLLOUT running=$RUNNING failed=$FAILED"
+          case "$ROLLOUT" in COMPLETED | FAILED) break ;; esac
+          sleep 15
+        done
+
+        # Circuit Breaker가 롤백하면 이전 리비전으로 새 PRIMARY 배포를 만든다.
+        # 최초 배포처럼 되돌릴 리비전이 없으면 PRIMARY는 이번 리비전으로 남는다.
+        PRIMARY=$(describe 'services[0].deployments[?status==`PRIMARY`] | [0].taskDefinition')
+        out primary "$PRIMARY"
+        echo "PRIMARY: $PRIMARY"
+
+        if [ "$ROLLOUT" = "COMPLETED" ] && [ "$PRIMARY" = "$ARN" ]; then
+          out result success
+          exit 0
+        fi
+
+        TIMED_OUT=false
+        case "$ROLLOUT" in
+          FAILED) REASON=$(describe "$THIS.rolloutStateReason") ;;
+          COMPLETED) REASON="롤아웃은 끝났지만 PRIMARY가 이번 리비전이 아님" ;;
+          *) TIMED_OUT=true; REASON="15분 안에 롤아웃이 끝나지 않음 (${ROLLOUT:-None})" ;;
+        esac
+        REASON=$(tr '\n' ' ' <<< "$REASON" | sed 's/ *$//')
+        out reason "$REASON"
+
+        if [ "$PRIMARY" != "$ARN" ] && [ "$PRIMARY" != "None" ]; then
+          out result rolled_back
+          echo "::error::$SERVICE 새 리비전 배포 실패, 이전 리비전으로 롤백: ${PRIMARY##*/} ($REASON)"
+        elif [ "$TIMED_OUT" = true ]; then
+          # Circuit Breaker가 아직 판정 전일 수 있어 롤백 여부를 단정하지 않는다
+          out result timed_out
+          echo "::error::$SERVICE 롤아웃 판정 시간 초과. ECS에서 상태 확인 필요 ($REASON)"
+        else
+          out result failed
+          echo "::error::$SERVICE 새 리비전 배포 실패, 되돌릴 리비전 없음. 수동 복구 필요 ($REASON)"
+        fi

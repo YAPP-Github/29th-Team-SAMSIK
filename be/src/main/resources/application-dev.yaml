@@ -1,3 +1,10 @@
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
 logging:
-  level:
-    com.samsik: debug
+  structured:
+    format:
+      console: ecs

@@ -1,0 +1,72 @@
+# 배포 결과를 디스코드로 보낸다. 알림이 실패해도 배포 결과는 바꾸지 않도록 호출 쪽에서 continue-on-error로 쓴다.
+# 일반 채널 형식으로 보내고, 실패하면 포럼 채널 형식(thread_name)으로 다시 보낸다.
+name: Deploy notify
+description: 배포 결과를 서비스별로 묶어 디스코드로 보낸다
+
+inputs:
+  webhook-url:
+    description: 디스코드 웹훅 URL. 비면 알림을 건너뛴다
+    default: ""
+  title:
+    description: 메시지 제목 앞부분. 예 "BE DEV 배포"
+    required: true
+  job-status:
+    description: job.status (success | failure | cancelled)
+    required: true
+  results:
+    description: 한 줄에 서비스 하나, "이름|result|primary|reason" (ecs-deploy 출력). 배포 전에 끝났으면 result가 비어 있다
+    default: ""
+  image:
+    description: 메시지에 표시할 앱 이미지 digest
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        WEBHOOK_URL: ${{ inputs.webhook-url }}
+        TITLE: ${{ inputs.title }}
+        JOB_STATUS: ${{ inputs.job-status }}
+        RESULTS: ${{ inputs.results }}
+        IMAGE: ${{ inputs.image }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        if [ -z "$WEBHOOK_URL" ]; then
+          echo "웹훅 없음: 알림 생략"
+          exit 0
+        fi
+
+        LINES=""
+        ANY_ROLLED_BACK=false; ANY_TIMED_OUT=false
+        while IFS='|' read -r name result primary reason; do
+          [ -z "$name" ] && continue
+          case "$result" in
+            success) mark="✅ 성공" ;;
+            skipped) mark="⏭️ 변경 없음" ;;
+            rolled_back) mark="↩️ 롤백, 이전 리비전 \`${primary##*/}\`로 되돌림"; ANY_ROLLED_BACK=true ;;
+            failed) mark="❌ 실패, 되돌릴 리비전 없음, 수동 복구 필요" ;;
+            timed_out) mark="⏱️ 시간 초과, 롤백 여부 미확인, ECS에서 확인 필요"; ANY_TIMED_OUT=true ;;
+            *) mark="➖ 진행 안 함" ;;
+          esac
+          LINES+="- ${name}: ${mark}"$'\n'
+          if [ -n "$reason" ]; then LINES+="  사유: ${reason}"$'\n'; fi
+        done <<< "$RESULTS"
+
+        case "$JOB_STATUS" in
+          success) ICON="✅ 성공" ;;
+          cancelled) ICON="⏹️ 취소" ;;
+          *)
+            if [ "$ANY_ROLLED_BACK" = true ]; then ICON="↩️ 롤백"
+            elif [ "$ANY_TIMED_OUT" = true ]; then ICON="⏱️ 시간 초과"
+            else ICON="❌ 실패"; fi ;;
+        esac
+
+        HEADING="$TITLE $ICON · ${GITHUB_SHA:0:7}"
+        MESSAGE=$(printf '**%s**\n브랜치 `%s` · 커밋 `%s`\n이미지 `%s`\n%s%s' \
+          "$HEADING" "$GITHUB_REF_NAME" "${GITHUB_SHA:0:7}" "${IMAGE:-없음}" "$LINES" "$RUN_URL")
+        post() { curl -fsS -X POST "${WEBHOOK_URL}?wait=true" -H "Content-Type: application/json" --data @- > /dev/null; }
+        jq -n --arg content "$MESSAGE" '{username: "BE 배포", content: $content, allowed_mentions: {parse: []}}' | post ||
+          jq -n --arg content "$MESSAGE" --arg title "$HEADING" \
+            '{username: "BE 배포", content: $content, thread_name: $title, allowed_mentions: {parse: []}}' | post

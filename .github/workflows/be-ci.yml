@@ -1,0 +1,84 @@
+# BE PR 필수 검사: be/에서 nginx 설정 검사, 포맷 확인, 빌드(테스트 포함), OpenAPI 명세 갱신 확인을 돌린다. (main 규칙의 필수 체크)
+# 대상 브랜치를 가리지 않고 모든 PR에서 돈다. 다른 작업 브랜치에 쌓은 PR도 검사한다. int는 PR 없이 병합한다.
+# be/와 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
+# (paths 필터로 workflow를 아예 안 돌리면 체크가 "대기 중"으로 남아 병합이 막힌다)
+# 테스트가 Testcontainers로 PostgreSQL을 띄우므로 Docker가 있는 ubuntu-latest에서 돈다.
+# 배포(ECR·ECS)는 여기에 없다. be-deploy-dev.yml, be-deploy-prd.yml이 맡는다.
+name: BE CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+
+concurrency:
+  group: be-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  be-ci:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: be
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Detect be/ changes
+        id: changes
+        working-directory: .
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # be/ 앱(gradlew)이 없으면 검사할 것이 없다. 변경 목록은 파일에 담는다(파이프면 pipefail에서 SIGPIPE로 실패)
+          git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
+          if [ -f be/gradlew ] && grep -qE '^(be/|\.github/workflows/be-ci\.yml$)' "$RUNNER_TEMP/changed.txt"; then
+            echo "be=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "be/ 변경 없음 또는 be/ 앱 없음: 통과"
+            echo "be=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # nginx 설정을 DEV, PRD 값으로 각각 검사한다. PRD 전용 설정은 DEV 배포에서 실행되지 않아 여기서 문법 오류를 잡는다
+      - name: Nginx config
+        if: steps.changes.outputs.be == 'true'
+        run: |
+          docker build -q -t samsik-nginx:ci deploy/nginx
+          deploy/nginx/test.sh samsik-nginx:ci
+
+      # be/mise.toml의 JDK 버전을 그대로 쓴다 (로컬과 같은 버전)
+      - if: steps.changes.outputs.be == 'true'
+        uses: jdx/mise-action@v5
+        with:
+          working_directory: be
+          cache: true
+
+      # Gradle 의존성과 빌드 캐시. PR 실행에서는 캐시를 읽기만 한다
+      - if: steps.changes.outputs.be == 'true'
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Spotless
+        if: steps.changes.outputs.be == 'true'
+        run: ./gradlew spotlessCheck --no-daemon
+
+      - name: Build and test
+        if: steps.changes.outputs.be == 'true'
+        run: ./gradlew build --no-daemon
+
+      # API를 바꿨는데 be/spec/openapi.yaml을 다시 만들어 커밋하지 않았으면 실패한다
+      - name: Check OpenAPI is up to date
+        if: steps.changes.outputs.be == 'true'
+        run: |
+          set -euo pipefail
+          ./gradlew generateOpenApi --no-daemon
+          if ! git diff --exit-code -- spec/openapi.yaml; then
+            echo "::error::be/spec/openapi.yaml이 코드와 다릅니다. be/에서 ./gradlew generateOpenApi를 실행하고 변경분을 커밋하세요."
+            exit 1
+          fi
