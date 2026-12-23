@@ -1,3 +1,4 @@
+import { Providers } from "./providers";
 import "./globals.css";
 
 import { Suspense } from "react";
@@ -11,7 +12,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={null}>
           <AnalyticsPageView />
         </Suspense>
-        {children}
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

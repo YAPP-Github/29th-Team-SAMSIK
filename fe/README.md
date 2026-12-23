@@ -22,16 +22,26 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 
    http://localhost:3000 에서 확인한다.
 
+3. API를 호출하려면 `fe/.env.local`에 BE 주소를 넣고 개발 서버를 다시 띄운다. 끝에 `/`를 붙이지 않는다.
+
+   ```sh
+   NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+   ```
+
+   이 값은 빌드할 때 코드에 박히고 브라우저에 공개된다. 비밀값을 넣지 않는다.
+
 ## 명령어
 
-| 명령             | 하는 일                                           |
-| ---------------- | ------------------------------------------------- |
-| `pnpm dev`       | 개발 서버                                         |
-| `pnpm build`     | 정적 빌드. 결과는 `out/`                          |
-| `pnpm lint`      | ESLint (토큰에 없는 Tailwind 클래스 포함)         |
-| `pnpm format`    | Prettier로 포맷 (Tailwind 클래스 정렬 포함)       |
-| `pnpm typecheck` | 타입 검사                                         |
-| `pnpm check`     | lint + 포맷 확인 + 타입 검사. PR 올리기 전에 실행 |
+| 명령                | 하는 일                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm dev`          | 개발 서버                                                  |
+| `pnpm build`        | 정적 빌드. 결과는 `out/`                                   |
+| `pnpm lint`         | ESLint (토큰에 없는 Tailwind 클래스 포함)                  |
+| `pnpm format`       | Prettier로 포맷 (Tailwind 클래스 정렬 포함)                |
+| `pnpm typecheck`    | 타입 검사                                                  |
+| `pnpm test`         | 단위 테스트 (`*.test.ts`, Node 내장 테스트)                |
+| `pnpm api:generate` | `be/spec/openapi.yaml`로 API 타입과 훅 생성                |
+| `pnpm check`        | lint + 포맷 확인 + 타입 검사 + 테스트. PR 올리기 전에 실행 |
 
 ## 코드 작성 규칙
 
