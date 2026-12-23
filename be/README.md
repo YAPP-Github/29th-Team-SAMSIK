@@ -413,10 +413,12 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 | `.github/workflows/be-deploy-dev.yml` | DEV: 앱 빌드·ECR push, nginx 이미지(바뀐 경우만), Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
 | `.github/workflows/be-deploy-prd.yml` | PRD: nginx(바뀐 경우만) → blue → green 순서 배포 |
 | `deploy/task-definition.{dev,prd}.json` | 앱 Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}` 등을 채운다 |
+| `deploy/task-definition.redis.json` | DEV Redis Task Definition 템플릿 |
 | `deploy/task-definition.nginx.json` | nginx Task Definition 템플릿. DEV와 PRD가 함께 쓴다 |
 | `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
 - DEV는 무중단이 아니다. 앱 Task가 1개라 기존 Task를 내린 뒤 새 Task를 띄우는 동안 잠깐 끊긴다.
+- DEV Redis는 앱과 별도 Task로 뜨고, 설정이 바뀔 때만 다시 배포한다. 데이터는 서버 디스크(`/opt/samsik-redis`)에 남는다.
 - PRD는 앱 Task 2개(blue 8080, green 8081)를 하나씩 갱신한다. blue를 갱신하는 동안 nginx가 요청을 green으로 보내고, blue가 성공해야 green을 갱신한다. blue가 실패하면 green은 이전 버전으로 계속 응답한다.
 - nginx를 재배포하는 동안은 DEV와 PRD 모두 80, 443번 포트가 잠깐 끊긴다. nginx 폴더가 바뀌지 않은 커밋은 nginx 배포를 건너뛴다.
 - 새 Task가 헬스체크를 계속 실패하면 Circuit Breaker가 이전 리비전으로 되돌리고 워크플로는 실패한다. 되돌릴 리비전이 없으면 수동 복구가 필요하다.
@@ -426,10 +428,12 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 
 - GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
 - AWS 공통: ECS 클러스터 `samsik-dev`·`samsik-prd`, 실행 Role `samsik-{dev,prd}-ecs-task-exec`
+- SSM Parameter Store(SecureString, DEV): `/samsik/dev/be/` 아래 `JWT_SECRET`, `REDIS_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`
+- 실행 Role `samsik-dev-ecs-task-exec`에 위 파라미터의 `ssm:GetParameters` 권한
 - ECR(태그 immutable): 앱 `samsik-be-dev`, `samsik-be-prd`, nginx `samsik-nginx-dev`, `samsik-nginx-prd`
 - 로그 그룹: `/ecs/samsik-be-dev`, `/ecs/samsik-be-prd`, `/ecs/samsik-nginx-dev`, `/ecs/samsik-nginx-prd`. 태스크 정의에 `awslogs-create-group`이 없어 미리 만들어야 한다
 - EC2 보안 그룹: 80, 443 인바운드만 연다(80은 HTTPS 리다이렉트와 인증서 검증에도 쓴다). 8080, 8081은 같은 호스트의 nginx만 접근하므로 닫는다
-- ECS Service(`samsik-be-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
+- ECS Service(`samsik-be-dev`, `samsik-redis-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
 
 바꿀 때
 
