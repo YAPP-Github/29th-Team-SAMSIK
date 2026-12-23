@@ -413,6 +413,7 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 | `.github/workflows/be-deploy-dev.yml` | DEV: 앱 빌드·ECR push, nginx 이미지(바뀐 경우만), Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
 | `.github/workflows/be-deploy-prd.yml` | PRD: nginx(바뀐 경우만) → blue → green 순서 배포 |
 | `deploy/task-definition.{dev,prd}.json` | 앱 Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}` 등을 채운다 |
+| `deploy/task-definition.redis.json` | DEV Redis Task Definition 템플릿 |
 | `deploy/task-definition.nginx.json` | nginx Task Definition 템플릿. DEV와 PRD가 함께 쓴다 |
 | `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
@@ -427,10 +428,12 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 
 - GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
 - AWS 공통: ECS 클러스터 `samsik-dev`·`samsik-prd`, 실행 Role `samsik-{dev,prd}-ecs-task-exec`
+- SSM Parameter Store(SecureString, DEV): `/samsik/dev/be/` 아래 `JWT_SECRET`, `REDIS_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`
+- 실행 Role `samsik-dev-ecs-task-exec`에 위 파라미터의 `ssm:GetParameters` 권한
 - ECR(태그 immutable): 앱 `samsik-be-dev`, `samsik-be-prd`, nginx `samsik-nginx-dev`, `samsik-nginx-prd`
 - 로그 그룹: `/ecs/samsik-be-dev`, `/ecs/samsik-be-prd`, `/ecs/samsik-nginx-dev`, `/ecs/samsik-nginx-prd`. 태스크 정의에 `awslogs-create-group`이 없어 미리 만들어야 한다
 - EC2 보안 그룹: 80, 443 인바운드만 연다(80은 HTTPS 리다이렉트와 인증서 검증에도 쓴다). 8080, 8081은 같은 호스트의 nginx만 접근하므로 닫는다
-- ECS Service(`samsik-be-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
+- ECS Service(`samsik-be-dev`, `samsik-redis-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
 
 바꿀 때
 
