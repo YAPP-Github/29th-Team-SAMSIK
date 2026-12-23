@@ -1,0 +1,55 @@
+# BE 운영 배포 진입점: 티켓 수집·RTD 검증 → 운영 배포 → Done·태그·알림.
+#   수집·검증: release-check.yml (공용), 배포: be-deploy-prd.yml, 마무리: release-finish.yml (공용)
+#   디스코드 알림은 마무리가 서비스별 결과와 티켓 목록을 묶어 한 번 보낸다.
+#   롤백: 배포 중 실패하면 ECS가 이전 리비전으로 되돌린다. 수동 롤백 워크플로우는 없다.
+# secrets: AWS_PRD_DEPLOY_ROLE_ARN    배포 (be-deploy-prd.yml)
+#          JIRA_EMAIL, JIRA_API_TOKEN    상태 조회 (읽기 전용 토큰, read:jira-work)
+#          JIRA_HOOK_DEPLOYED, JIRA_TOKEN_DEPLOYED    Done 전환 (Automation webhook)
+#          DISCORD_WEBHOOK_DEPLOY    배포 알림 (없으면 생략)
+name: BE Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: '수집 시작 커밋 (be-deploy-* 태그가 아직 없을 때만, 비우면 전체 기록)'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: be-release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: ./.github/workflows/release-check.yml
+    with:
+      part: be
+      since: ${{ inputs.since }}
+    secrets: inherit
+
+  deploy:
+    needs: check
+    uses: ./.github/workflows/be-deploy-prd.yml
+    permissions:
+      contents: read
+      id-token: write
+    secrets: inherit
+
+  finish:
+    needs: [check, deploy]
+    if: ${{ always() && needs.check.result == 'success' }}
+    uses: ./.github/workflows/release-finish.yml
+    permissions:
+      contents: write
+    with:
+      part: be
+      keys: ${{ needs.check.outputs.keys }}
+      from-ref: ${{ needs.check.outputs.from-ref }}
+      deploy-result: ${{ needs.deploy.result }}
+      details: ${{ needs.deploy.outputs.details }}
+    secrets: inherit

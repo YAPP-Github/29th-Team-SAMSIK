@@ -13,6 +13,7 @@ import org.springframework.context.annotation.Import
 @SpringBootTest(
     properties = [
         "spring.profiles.active=",
+        "app.auth.jwt.secret=test-jwt-secret-0123456789abcdef0123456789",
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true",
     ],

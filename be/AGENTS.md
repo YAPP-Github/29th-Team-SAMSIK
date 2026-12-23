@@ -23,8 +23,8 @@
 - 빌드, 포맷: Gradle, Spotless(ktlint)
 - DB: PostgreSQL, Flyway
 
-- Spring Security: 보안 기반(기본 차단, CORS, 오류 형식)만 도입
-  - 인증 방식(JWT, 세션, 소셜 로그인) 미확정, 확정 후 별도 작업으로 추가
+- Spring Security: 기본 차단, CORS, 오류 형식, JWT 인증
+  - 인증: 카카오 로그인(OIDC)과 JWT, 다른 소셜 로그인은 별도 작업으로 추가
   - 규칙은 "보안" 참고
 - FQCN 금지: 클래스는 `import`로 가져오기
 - `ObjectMapper`, `JsonMapper` 빈 직접 등록 금지, 설정은 `spring.jackson.*`와 `JsonMapperBuilderCustomizer`(`global/web/JacksonConfig`)
@@ -182,13 +182,14 @@ com.samsik/
 
 ## 보안
 
-기본 차단 구조, 인증 방식은 미확정, 설정은 `global/security`의 `SecurityConfig`
+기본 차단 구조, 설정은 `global/security`의 `SecurityConfig`
 
 - 기본 차단: `anyRequest().authenticated()`
   - 전역 `permitAll`, `/**` 허용, 무제한 CORS 금지
   - 공개 경로 추가는 경로 단위로 명시, 이유를 PR에 기재 (수정 위치와 테스트는 "첫 도메인 추가 순서")
   - 인증 없는 호출은 없는 경로도 404가 아니라 401 (명세 노출이 켜진 환경(현재 `local`, `dev`)의 문서 경로 제외)
 - 공개 경로
+  - `POST /auth/kakao/login`, `/auth/refresh`, `/auth/logout`: 로그인 전이나 Access 만료 뒤에 호출
   - `/actuator/health`: 사람용 확인, 인증 없이 200 유지
   - `GET /actuator/health/liveness`: 컨테이너 헬스체크(`healthcheck.sh`) 경로, 인증 없이 200 (DB 상태를 보지 않는 얕은 검사)
   - 그 밖의 health 하위 경로(`readiness`, 끝 `/` 포함)와 actuator는 `denyAll`: 인증 없으면 401, 인증돼도 403
@@ -208,15 +209,15 @@ com.samsik/
 - 상태 비저장: 세션, form login, HTTP Basic, logout, 요청 캐시 미사용
 - 응답 보안 헤더: Spring Security 기본(`X-Content-Type-Options`, `X-Frame-Options: DENY`, `Cache-Control`)에 `Referrer-Policy: no-referrer`, `Content-Security-Policy: frame-ancestors 'none'` 추가
   - CSP는 프레임 삽입만 제한해 Swagger UI 동작에 영향 없음, `script-src` 등 지시어를 추가하면 문서 경로 확인
-- CSRF 비활성
-  - 이유: 쿠키 등 브라우저가 자동 전송하는 인증 수단이 없음, 토큰은 FE가 헤더에 직접 지정
-  - 위험해지는 변경: 쿠키를 읽는 POST(`/auth/refresh`, `/auth/logout` 등)나 쿠키로 전달하는 액세스 토큰
-    - 크로스 사이트 form POST는 preflight 없는 단순 요청, 공격자는 응답을 못 읽어도 토큰 회전과 폐기가 가능
-  - 쿠키 도입 PR의 필수 조건
-    - 해당 엔드포인트에 `CsrfFilter` 적용 또는 사용자 지정 헤더 + Origin 허용 목록 검증을 CORS 설정과 독립적으로 구현
-    - SameSite만으로는 불충분: 다른 등록 도메인이면 `SameSite=None`이 필요해 보호 불가, 형제 서브도메인이면 서브도메인 탈취로 우회
-  - 현재 허용 외 Origin의 POST가 CORS 필터에서 403으로 막히는 동작은 우연한 방어
-    - `app.cors.allowed-origins`가 비면 검사 자체가 없어 CSRF 대책으로 취급 금지
+- 인증: Access JWT는 `Authorization: Bearer` 헤더, Refresh는 HttpOnly 쿠키
+  - 로그인 사용자는 `@AuthenticationPrincipal user: AuthUser`로 수신
+  - 만료된 토큰은 401 `AUTH_TOKEN_EXPIRED`, 잘못된 토큰은 401 `AUTH_TOKEN_INVALID`, 공개 경로는 토큰이 잘못돼도 통과
+- CSRF: Spring Security의 `csrf`는 비활성, 쿠키를 읽는 `/auth/**` POST는 `AuthCsrfFilter`가 방어
+  - `Origin`이 `app.cors.allowed-origins`에 있고 `X-Requested-With: nugett` 헤더가 있어야 통과, 아니면 403 `AUTH_CSRF_REJECTED`
+  - CORS 설정과 독립적으로 검사, 허용 목록이 비면 모두 거절
+  - 그 밖의 API는 브라우저가 자동 전송하는 인증 수단이 없어 대상 아님
+  - 쿠키를 읽는 API는 `/auth/` 아래 POST로만 추가, Access Token을 쿠키로 옮기면 필터 범위를 모든 POST로 확대
+  - SameSite만으로는 불충분: 같은 사이트의 다른 서브도메인이 탈취되면 우회
 - CORS: `app.cors.allowed-origins`(환경변수 `CORS_ALLOWED_ORIGINS`, 쉼표 구분)의 정확한 origin만 허용
   - `local`은 `http://localhost:3000`, `dev`와 `prod`는 환경변수 주입
   - 코드에 기본 origin 없음, 빈 값은 CORS 비활성
@@ -225,9 +226,8 @@ com.samsik/
     - 기본 포트(`:443`, `:80`), 빈 포트, 범위 밖 포트: 브라우저 Origin과 일치하지 않아 조용히 동작하지 않기 때문
     - `http`는 `localhost`, `127.0.0.1`, `[::1]`만, 그 밖은 `https`
   - 메서드: GET, POST, OPTIONS
-  - 헤더: `Content-Type`, `Authorization`
-  - `allowCredentials=false`, `maxAge` 3600초
-    - 쿠키 도입 PR에서 `true`로 변경, 그 전까지 최소 권한 유지
+  - 헤더: `Content-Type`, `Authorization`, `X-Requested-With`
+  - `allowCredentials=true`(Refresh 쿠키), `maxAge` 3600초
     - origin 정확 일치 유지, `allowedOriginPatterns` 금지
   - preflight는 인증 전에 응답, OPTIONS 허용 규칙 추가 금지
   - 거절된 origin은 `CorsFilter`가 403 평문 `Invalid CORS request` 응답, 공통 오류 형식 아님
@@ -255,9 +255,8 @@ com.samsik/
     - CORS 거절의 403 평문
     - nginx 등 앞단 인프라가 만든 응답
 - `UserDetailsServiceAutoConfiguration` 제외: 기본 사용자 생성과 비밀번호 로그 방지
-  -> 인증 방식 확정 시 재검토
-- 명세: 보안 스킴 미선언, 모든 API에 401과 403 부착
-  -> 공개 API 도입 시 해당 API만 제외하는 방식을 그때 추가
+- 명세: 전역 `bearerAuth`, 모든 API에 401과 403 부착
+  - 공개 API는 빈 `@SecurityRequirements`를 붙여 `bearerAuth`와 공통 401을 제외 (`SecurityConfig`의 `permitAll`과 함께 수정)
 
 ## 요청 ID
 
@@ -329,11 +328,12 @@ data class MemberListQuery(
 ```
 
 - API를 추가하거나 바꾸면 같은 PR에서 재생성한 파일 커밋
+  - `.githooks/pre-push`가 `be/src/main` 변경을 push할 때 재생성해 비교, 다르면 push 중단 (Docker가 꺼져 있으면 건너뛰고 CI가 검사)
   - 다른 PR이 먼저 병합되면 rebase 후 재생성, 충돌은 어느 쪽이든 고른 뒤 재생성
 - Feature 명세(`spec/`)의 API 계약은 구현 전 합의용
   -> 구현 뒤 확정 스키마는 `be/spec/openapi.yaml`, 둘이 다르면 명세 수정
 - Swagger UI와 명세 엔드포인트는 `springdoc.api-docs.enabled`가 true인 프로파일(현재 `local`, `dev`)에서만 열림, 그 밖은 닫힘
-- 공통 오류 응답(`ErrorResponse`): 401, 403, 500은 모든 API에, 400은 입력이 있는 API에 자동 부착
+- 공통 오류 응답(`ErrorResponse`): 401(공개 API 제외), 403, 500은 모든 API에, 400은 입력이 있는 API에 자동 부착
   - `X-Request-Id` 응답 헤더(문자열)는 모든 operation의 모든 응답에 자동 선언
   - 404, 409 같은 업무 오류는 API별 `@ApiResponse`로 선언, 생략하면 명세에 미반영
     - 예: `@ApiResponse(responseCode = "409", description = "이메일 중복", content = [Content(mediaType = "application/problem+json", schema = Schema(ref = "#/components/schemas/ErrorResponse"))])`
@@ -370,6 +370,8 @@ data class MemberListQuery(
 ## DTO와 Entity
 
 - Request, Response DTO 분리, `data class`와 `val`로 불변 구성
+- 도메인의 DTO는 `<도메인>Dto` 클래스 안에 중첩 (예: `AuthDto.SocialLoginRequest`)
+  - OpenAPI 스키마 이름에는 안쪽 이름만 쓰이므로 `Login`처럼 줄이지 않고 "명세 규칙"의 이름 유지
 - Controller: 검증한 Request DTO를 Service에 그대로 전달
 - Service: 유스케이스, 트랜잭션, Entity와 DTO 변환 담당
 - Entity의 API 직접 반환 금지
@@ -522,7 +524,7 @@ data class MemberListQuery(
 3. Entity, Repository, Service, DTO: "DTO와 Entity", "Entity와 JPA"
    - Response DTO 변환은 `requireNotNull(entity.id)`
 4. Controller: 메서드 이름은 전체에서 고유, 업무 오류는 `@ApiResponse` 선언 (404, 409 예시는 "API 명세")
-5. 보안: 기본은 인증 필요, 가입 같은 공개 API만 `SecurityConfig.authorizeHttpRequests`의 `authorize(anyRequest, authenticated)` 앞에 경로와 메서드 단위로 `permitAll` 추가
+5. 보안: 기본은 인증 필요, 가입 같은 공개 API만 `SecurityConfig.authorizeHttpRequests`의 `authorize(anyRequest, authenticated)` 앞에 경로와 메서드 단위로 `permitAll` 추가, Controller에 빈 `@SecurityRequirements` 선언
    - 이유를 PR에 기재, 인증 없는 호출이 성공하는지 확인하는 테스트 추가
 6. 테스트
    - 운영 경로는 `@IntegrationTest` + `with(user(...))` 또는 `@WithMockUser`
