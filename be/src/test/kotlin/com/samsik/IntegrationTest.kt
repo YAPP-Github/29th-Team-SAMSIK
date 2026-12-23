@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Import
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "spring.profiles.active=",
+        "app.auth.jwt.secret=test-jwt-secret-0123456789abcdef0123456789",
         "app.cors.allowed-origins=https://app.example.com,https://admin.example.com:8443",
         "server.tomcat.connection-timeout=1s",
     ],

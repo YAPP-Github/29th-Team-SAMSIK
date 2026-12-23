@@ -44,6 +44,13 @@ spring:
     fail-on-missing-locations: true
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      timeout: 2s
+      connect-timeout: 2s
 
 logging:
   pattern:
@@ -62,6 +69,25 @@ server:
 app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:}
+  auth:
+    jwt:
+      # 32바이트 이상. 비어 있으면 기동 실패
+      secret: ${JWT_SECRET:}
+      access-ttl: 30m
+    refresh:
+      ttl: 14d
+      cookie-secure: true
+      cookie-same-site: Lax
+    kakao:
+      # TODO(SAM-35): 카카오 개발자 콘솔 > 앱 키 > REST API 키
+      client-id: ${KAKAO_CLIENT_ID:}
+      # TODO(SAM-35): 카카오 개발자 콘솔 > 카카오 로그인 > 보안 > Client Secret
+      client-secret: ${KAKAO_CLIENT_SECRET:}
+      # TODO(SAM-35): 콘솔에 등록한 Redirect URI와 정확히 같은 값, 쉼표 구분
+      allowed-redirect-uris: ${KAKAO_ALLOWED_REDIRECT_URIS:}
+      token-uri: https://kauth.kakao.com/oauth/token
+      issuer: https://kauth.kakao.com
+      jwks-uri: https://kauth.kakao.com/.well-known/jwks.json
 
 management:
   endpoints:
@@ -72,6 +98,10 @@ management:
     health:
       probes:
         enabled: true
+  health:
+    # Redis 장애 때도 Access 토큰으로 하는 API는 동작하므로 앱 상태(health)에 넣지 않는다
+    redis:
+      enabled: false
 
 springdoc:
   writer-with-order-by-keys: true
