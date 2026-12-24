@@ -259,6 +259,11 @@ curl localhost:8080/actuator/health
   -> 새 FE 도메인(프리뷰 포함)은 BE의 `CORS_ALLOWED_ORIGINS`에 추가해야 호출 가능
 - `/auth/**` 요청에는 `credentials: "include"`와 `X-Requested-With: nugett` 헤더 필수
   - 헤더가 없거나 허용 origin이 아니면 403 `AUTH_CSRF_REJECTED`
+  - 같은 출처의 요청(Swagger UI)은 `Origin`이 요청 출처와 같아 헤더 없이 통과
+  - Refresh 쿠키는 `refresh_token`, `HttpOnly; Secure; SameSite=Lax; Path=/auth`
+- Swagger UI(`local`, `dev`)는 같은 출처라 `/auth/**` 호출 가능, Authorize 버튼의 Access Token으로 인증 API 시험
+  - 토큰은 브라우저 새로고침 뒤에도 유지(`persistAuthorization`)
+  - `Set-Cookie` 응답 헤더와 `X-Requested-With` 헤더 명세 포함
 - 기본 URL과 경로를 이어 붙일 때 `//` 금지 (끝 `/`가 있는 `baseUrl`과 `/`로 시작하는 경로)
   - 보안 필터가 `//`와 `;`가 든 경로를 400으로 거절, 이 응답은 CORS 헤더가 없어 브라우저의 본문 읽기 불가
 

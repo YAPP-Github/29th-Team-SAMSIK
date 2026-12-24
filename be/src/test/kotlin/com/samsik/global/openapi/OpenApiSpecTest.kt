@@ -164,8 +164,33 @@ class OpenApiSpecTest(
                 .toSet()
         assertEquals(setOf("/auth/kakao/login", "/auth/refresh", "/auth/logout"), publicPaths)
         publicPaths.forEach { assertEquals(0, operation(it, "post").path("security").size(), it) }
+        publicPaths.forEach { path ->
+            val header =
+                operation(path, "post")
+                    .path("parameters")
+                    .firstOrNull {
+                        it.path("name").asString() == "X-Requested-With" &&
+                            it.path("in").asString() == "header"
+                    }
+            assertTrue(header != null && !header.path("required").asBoolean(), path)
+        }
+        listOf("/auth/kakao/login", "/auth/refresh").forEach { path ->
+            assertTrue(
+                operation(
+                    path,
+                    "post",
+                ).path("responses").path("200").path("headers").has("Set-Cookie"),
+                path,
+            )
+        }
+        assertTrue(
+            operation(
+                "/auth/logout",
+                "post",
+            ).path("responses").path("204").path("headers").has("Set-Cookie"),
+        )
         assertEquals(
-            setOf("204", "403", "500", "503"),
+            setOf("204", "400", "403", "500", "503"),
             keys(operation("/auth/logout", "post").path("responses")),
         )
     }

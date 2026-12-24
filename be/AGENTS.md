@@ -213,8 +213,9 @@ com.samsik/
   - 로그인 사용자는 `@AuthenticationPrincipal user: AuthUser`로 수신
   - 만료된 토큰은 401 `AUTH_TOKEN_EXPIRED`, 잘못된 토큰은 401 `AUTH_TOKEN_INVALID`, 공개 경로는 토큰이 잘못돼도 통과
 - CSRF: Spring Security의 `csrf`는 비활성, 쿠키를 읽는 `/auth/**` POST는 `AuthCsrfFilter`가 방어
-  - `Origin`이 `app.cors.allowed-origins`에 있고 `X-Requested-With: nugett` 헤더가 있어야 통과, 아니면 403 `AUTH_CSRF_REJECTED`
-  - CORS 설정과 독립적으로 검사, 허용 목록이 비면 모두 거절
+  - 요청 출처와 같은 `Origin`(Swagger UI, 같은 출처 도구)은 통과
+  - 다른 출처는 `Origin`이 `app.cors.allowed-origins`에 있고 `X-Requested-With: nugett` 헤더가 있어야 통과, 아니면 403 `AUTH_CSRF_REJECTED`
+  - CORS 설정과 독립적으로 검사, 허용 목록이 비어도 같은 출처는 통과하고 다른 출처는 모두 거절
   - 그 밖의 API는 브라우저가 자동 전송하는 인증 수단이 없어 대상 아님
   - 쿠키를 읽는 API는 `/auth/` 아래 POST로만 추가, Access Token을 쿠키로 옮기면 필터 범위를 모든 POST로 확대
   - SameSite만으로는 불충분: 같은 사이트의 다른 서브도메인이 탈취되면 우회
