@@ -9,9 +9,14 @@ security:
 paths:
   /auth/kakao/login:
     post:
-      description: "X-Requested-With: nugett 헤더가 필요하다. Refresh Token은 HttpOnly 쿠키로\
-        \ 내려간다."
+      description: "Refresh Token은 HttpOnly, SameSite=Lax, Path=/auth 쿠키로 내려간다. 다른\
+        \ 출처의 FE 요청은 허용 origin과 X-Requested-With: nugett 헤더가 필요하다. 같은 출처(Swagger UI)는\
+        \ 헤더 없이 호출할 수 있다."
       operationId: loginWithKakao
+      parameters:
+      - description: "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다."
+        in: header
+        name: X-Requested-With
       requestBody:
         content:
           application/json:
@@ -24,8 +29,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
-          description: OK
+          description: "로그인 완료, refresh_token 쿠키를 내려준다"
           headers:
+            Set-Cookie:
+              description: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/auth
+              schema:
+                type: string
+              style: simple
             X-Request-Id:
               description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
               schema:
@@ -102,12 +112,34 @@ paths:
       - auth
   /auth/logout:
     post:
-      description: "X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 폐기하고 지운다\
-        . 쿠키가 없어도 204를 준다."
+      description: "refresh_token 쿠키(HttpOnly, SameSite=Lax, Path=/auth)를 폐기하고 지운다\
+        . 쿠키가 없어도 204를 준다. 다른 출처의 FE 요청은 허용 origin과 X-Requested-With: nugett 헤더가 필\
+        요하다. 같은 출처(Swagger UI)는 헤더 없이 호출할 수 있다."
       operationId: logout
+      parameters:
+      - description: "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다."
+        in: header
+        name: X-Requested-With
       responses:
         "204":
-          description: No Content
+          description: "로그아웃 완료, refresh_token 쿠키를 지운다"
+          headers:
+            Set-Cookie:
+              description: refresh_token=; HttpOnly; Secure; SameSite=Lax; Path=/auth;
+                Max-Age=0
+              schema:
+                type: string
+              style: simple
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 입력값 오류
           headers:
             X-Request-Id:
               description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
@@ -152,16 +184,37 @@ paths:
       - auth
   /auth/refresh:
     post:
-      description: "X-Requested-With: nugett 헤더가 필요하다. refresh_token 쿠키를 읽고 새 쿠키로\
-        \ 교체한다. 응답을 받지 못했으면 30초 안에 같은 쿠키로 한 번만 다시 보낼 수 있다."
+      description: "refresh_token 쿠키(HttpOnly, SameSite=Lax, Path=/auth)를 읽고 새 쿠키로\
+        \ 교체한다. 응답을 받지 못했으면 30초 안에 같은 쿠키로 한 번만 다시 보낼 수 있다. 다른 출처의 FE 요청은 허용 origin과\
+        \ X-Requested-With: nugett 헤더가 필요하다. 같은 출처(Swagger UI)는 헤더 없이 호출할 수 있다."
       operationId: refreshAccessToken
+      parameters:
+      - description: "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다."
+        in: header
+        name: X-Requested-With
       responses:
         "200":
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
-          description: OK
+          description: "재발급 완료, refresh_token 쿠키를 교체한다"
+          headers:
+            Set-Cookie:
+              description: refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/auth
+              schema:
+                type: string
+              style: simple
+            X-Request-Id:
+              description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
+              schema:
+                type: string
+        "400":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+          description: 입력값 오류
           headers:
             X-Request-Id:
               description: 요청 ID. 문의나 로그 조회 시 함께 전달한다.
@@ -217,44 +270,6 @@ paths:
       - auth
 components:
   schemas:
-    AuthMemberResponse:
-      type: object
-      properties:
-        id:
-          type: string
-        nickname:
-          type:
-          - string
-          - "null"
-        profileImageUrl:
-          type:
-          - string
-          - "null"
-        provider:
-          $ref: "#/components/schemas/AuthProvider"
-      required:
-      - id
-      - nickname
-      - profileImageUrl
-      - provider
-    AuthProvider:
-      type: string
-      enum:
-      - KAKAO
-    AuthResponse:
-      type: object
-      properties:
-        accessToken:
-          type: string
-        expiresIn:
-          type: integer
-          format: int64
-        member:
-          $ref: "#/components/schemas/AuthMemberResponse"
-      required:
-      - accessToken
-      - expiresIn
-      - member
     ErrorResponse:
       type: object
       description: RFC 9457 Problem Details

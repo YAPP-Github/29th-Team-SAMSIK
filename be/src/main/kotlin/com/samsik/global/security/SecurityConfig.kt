@@ -52,7 +52,7 @@ class SecurityConfig {
         val readMethods = listOf(HttpMethod.GET, HttpMethod.HEAD)
         http {
             cors { configurationSource = corsConfigurationSource }
-            // 쿠키를 읽는 /auth/** POST는 AuthCsrfFilter가 Origin과 사용자 지정 헤더로 방어한다
+            // 쿠키를 읽는 /auth/** POST는 AuthCsrfFilter가 같은 출처 또는 허용 origin + 사용자 지정 헤더로 방어한다
             csrf { disable() }
             logout { disable() }
             headers {

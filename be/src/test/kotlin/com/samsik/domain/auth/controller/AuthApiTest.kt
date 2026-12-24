@@ -29,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.web.client.MockRestServiceServer
 import org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo
@@ -290,6 +291,37 @@ class AuthApiTest(
         assertProblem(response, HttpStatus.FORBIDDEN, "AUTH_CSRF_REJECTED", "허용되지 않은 요청입니다.", path)
         assertNull(response.getHeader(HttpHeaders.SET_COOKIE))
         assertEquals(200, authPost("/auth/refresh", issued.token).status, "거절된 요청이 토큰을 소모하면 안 된다")
+    }
+
+    @ParameterizedTest(name = "{0}://{1}:{2} origin={3}")
+    @CsvSource(
+        "http,localhost,80,http://localhost",
+        "https,api.example.com,443,https://api.example.com",
+        "http,localhost,8080,http://localhost:8080",
+    )
+    fun `같은 출처의 요청은 X-Requested-With 헤더 없이 통과한다`(
+        scheme: String,
+        host: String,
+        port: Int,
+        origin: String,
+    ) {
+        val issued = store.issue(newUser())
+        val response =
+            mockMvc
+                .post("/auth/refresh") {
+                    header(HttpHeaders.ORIGIN, origin)
+                    cookie(Cookie(COOKIE, issued.token))
+                    with { request ->
+                        val servletRequest = request as MockHttpServletRequest
+                        servletRequest.scheme = scheme
+                        servletRequest.serverName = host
+                        servletRequest.serverPort = port
+                        request
+                    }
+                }.andReturn()
+                .response
+        assertEquals(200, response.status, response.contentAsString)
+        assertTrue(setCookie(response).startsWith("$COOKIE="))
     }
 
     @ParameterizedTest(name = "{0}")
