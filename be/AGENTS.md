@@ -338,6 +338,10 @@ data class MemberListQuery(
   - `X-Request-Id` 응답 헤더(문자열)는 모든 operation의 모든 응답에 자동 선언
   - 404, 409 같은 업무 오류는 API별 `@ApiResponse`로 선언, 생략하면 명세에 미반영
     - 예: `@ApiResponse(responseCode = "409", description = "이메일 중복", content = [Content(mediaType = "application/problem+json", schema = Schema(ref = "#/components/schemas/ErrorResponse"))])`
+- 응답 스키마는 `Schema(implementation = Foo::class)`로 클래스를 지정
+  -> `Schema(ref = ...)`만 쓰면 springdoc이 `components.schemas`에 등록하지 않아 Orval이 정의 없는 참조로 실패
+- CSRF 방어용 `X-Requested-With` 같은 API 입력이 아닌 헤더는 `@Parameters`로 선언하지 않고 설명과 403 응답에 기록
+  -> 파라미터로 선언하면 공통 400 응답이 붙고 Orval이 쓰지 않는 인자가 생김
 
 ### 명세 규칙
 

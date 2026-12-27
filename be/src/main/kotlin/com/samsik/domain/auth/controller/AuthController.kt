@@ -6,8 +6,6 @@ import com.samsik.global.exception.BusinessException
 import com.samsik.global.security.AuthProvider
 import io.swagger.v3.oas.annotations.Operation
 import io.swagger.v3.oas.annotations.Parameter
-import io.swagger.v3.oas.annotations.Parameters
-import io.swagger.v3.oas.annotations.enums.ParameterIn
 import io.swagger.v3.oas.annotations.headers.Header
 import io.swagger.v3.oas.annotations.media.Content
 import io.swagger.v3.oas.annotations.media.Schema
@@ -24,7 +22,6 @@ import org.springframework.web.bind.annotation.RestController
 
 private const val PROBLEM_JSON = "application/problem+json"
 private const val ERROR_SCHEMA = "#/components/schemas/ErrorResponse"
-private const val AUTH_RESPONSE_SCHEMA = "#/components/schemas/AuthResponse"
 private const val REFRESH_COOKIE_DESCRIPTION =
     "refresh_token=...; HttpOnly; Secure; SameSite=Lax; Path=/auth"
 
@@ -42,16 +39,6 @@ class AuthController(
                 "다른 출처의 FE 요청은 허용 origin과 X-Requested-With: nugett 헤더가 필요하다. " +
                 "같은 출처(Swagger UI)는 헤더 없이 호출할 수 있다.",
     )
-    @Parameters(
-        value = [
-            Parameter(
-                name = "X-Requested-With",
-                `in` = ParameterIn.HEADER,
-                required = false,
-                description = "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다.",
-            ),
-        ],
-    )
     @ApiResponse(
         responseCode = "200",
         description = "로그인 완료, refresh_token 쿠키를 내려준다",
@@ -65,7 +52,7 @@ class AuthController(
         content = [
             Content(
                 mediaType = "application/json",
-                schema = Schema(ref = AUTH_RESPONSE_SCHEMA),
+                schema = Schema(implementation = AuthDto.AuthResponse::class),
             ),
         ],
     )
@@ -109,16 +96,6 @@ class AuthController(
                 "다른 출처의 FE 요청은 허용 origin과 X-Requested-With: nugett 헤더가 필요하다. " +
                 "같은 출처(Swagger UI)는 헤더 없이 호출할 수 있다.",
     )
-    @Parameters(
-        value = [
-            Parameter(
-                name = "X-Requested-With",
-                `in` = ParameterIn.HEADER,
-                required = false,
-                description = "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다.",
-            ),
-        ],
-    )
     @ApiResponse(
         responseCode = "200",
         description = "재발급 완료, refresh_token 쿠키를 교체한다",
@@ -132,7 +109,7 @@ class AuthController(
         content = [
             Content(
                 mediaType = "application/json",
-                schema = Schema(ref = AUTH_RESPONSE_SCHEMA),
+                schema = Schema(implementation = AuthDto.AuthResponse::class),
             ),
         ],
     )
@@ -175,16 +152,6 @@ class AuthController(
             "refresh_token 쿠키(HttpOnly, SameSite=Lax, Path=/auth)를 폐기하고 지운다. 쿠키가 없어도 204를 준다. " +
                 "다른 출처의 FE 요청은 허용 origin과 X-Requested-With: nugett 헤더가 필요하다. " +
                 "같은 출처(Swagger UI)는 헤더 없이 호출할 수 있다.",
-    )
-    @Parameters(
-        value = [
-            Parameter(
-                name = "X-Requested-With",
-                `in` = ParameterIn.HEADER,
-                required = false,
-                description = "다른 출처의 FE 요청에 필요한 값: nugett. 같은 출처(Swagger UI)는 생략한다.",
-            ),
-        ],
     )
     @ApiResponse(
         responseCode = "204",
