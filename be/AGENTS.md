@@ -213,8 +213,9 @@ com.samsik/
   - 로그인 사용자는 `@AuthenticationPrincipal user: AuthUser`로 수신
   - 만료된 토큰은 401 `AUTH_TOKEN_EXPIRED`, 잘못된 토큰은 401 `AUTH_TOKEN_INVALID`, 공개 경로는 토큰이 잘못돼도 통과
 - CSRF: Spring Security의 `csrf`는 비활성, 쿠키를 읽는 `/auth/**` POST는 `AuthCsrfFilter`가 방어
-  - `Origin`이 `app.cors.allowed-origins`에 있고 `X-Requested-With: nugett` 헤더가 있어야 통과, 아니면 403 `AUTH_CSRF_REJECTED`
-  - CORS 설정과 독립적으로 검사, 허용 목록이 비면 모두 거절
+  - 요청 출처와 같은 `Origin`(Swagger UI, 같은 출처 도구)은 통과
+  - 다른 출처는 `Origin`이 `app.cors.allowed-origins`에 있고 `X-Requested-With: nugett` 헤더가 있어야 통과, 아니면 403 `AUTH_CSRF_REJECTED`
+  - CORS 설정과 독립적으로 검사, 허용 목록이 비어도 같은 출처는 통과하고 다른 출처는 모두 거절
   - 그 밖의 API는 브라우저가 자동 전송하는 인증 수단이 없어 대상 아님
   - 쿠키를 읽는 API는 `/auth/` 아래 POST로만 추가, Access Token을 쿠키로 옮기면 필터 범위를 모든 POST로 확대
   - SameSite만으로는 불충분: 같은 사이트의 다른 서브도메인이 탈취되면 우회
@@ -337,6 +338,10 @@ data class MemberListQuery(
   - `X-Request-Id` 응답 헤더(문자열)는 모든 operation의 모든 응답에 자동 선언
   - 404, 409 같은 업무 오류는 API별 `@ApiResponse`로 선언, 생략하면 명세에 미반영
     - 예: `@ApiResponse(responseCode = "409", description = "이메일 중복", content = [Content(mediaType = "application/problem+json", schema = Schema(ref = "#/components/schemas/ErrorResponse"))])`
+- 응답 스키마는 `Schema(implementation = Foo::class)`로 클래스를 지정
+  -> `Schema(ref = ...)`만 쓰면 springdoc이 `components.schemas`에 등록하지 않아 Orval이 정의 없는 참조로 실패
+- CSRF 방어용 `X-Requested-With` 같은 API 입력이 아닌 헤더는 `@Parameters`로 선언하지 않고 설명과 403 응답에 기록
+  -> 파라미터로 선언하면 공통 400 응답이 붙고 Orval이 쓰지 않는 인자가 생김
 
 ### 명세 규칙
 

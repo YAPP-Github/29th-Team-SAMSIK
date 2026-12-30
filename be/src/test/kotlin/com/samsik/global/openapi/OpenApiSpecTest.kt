@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.Arguments.arguments
+import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.http.MediaType
@@ -105,21 +106,18 @@ class OpenApiSpecTest(
         assertEquals(setOf("application/json"), keys(content))
     }
 
-    @Test
-    fun `enum은 요청과 응답이 하나의 재사용 스키마를 공유한다`() {
+    @ParameterizedTest
+    @CsvSource("FixtureResponse", "FixtureRequest")
+    fun `enum은 요청과 응답이 하나의 재사용 스키마를 공유한다`(schemaName: String) {
         assertEquals(setOf("ACTIVE", "INACTIVE"), strings(schema("FixtureStatus").path("enum")))
-        val ref = "#/components/schemas/FixtureStatus"
-        listOf("FixtureResponse", "FixtureRequest").forEach {
-            assertEquals(
-                ref,
-                schema(it)
-                    .path("properties")
-                    .path("status")
-                    .path("\$ref")
-                    .asString(),
-                it,
-            )
-        }
+        assertEquals(
+            "#/components/schemas/FixtureStatus",
+            schema(schemaName)
+                .path("properties")
+                .path("status")
+                .path("\$ref")
+                .asString(),
+        )
     }
 
     @Test
@@ -151,6 +149,30 @@ class OpenApiSpecTest(
     }
 
     @Test
+    fun `명세의 모든 스키마 참조는 components에 정의된다`() {
+        val refs = mutableListOf<String>()
+
+        fun collect(node: JsonNode) {
+            if (node.isObject) {
+                node.properties().forEach { (name, value) ->
+                    if (name == "\$ref" && value.isString) refs += value.asString()
+                    collect(value)
+                }
+            } else if (node.isArray) {
+                node.values().forEach { collect(it) }
+            }
+        }
+        collect(spec)
+        val schemas = spec.path("components").path("schemas")
+        val missing =
+            refs
+                .filter { it.startsWith("#/components/schemas/") }
+                .filterNot { schemas.has(it.removePrefix("#/components/schemas/")) }
+                .distinct()
+        assertTrue(missing.isEmpty(), "정의되지 않은 스키마 참조: $missing")
+    }
+
+    @Test
     fun `기본은 Bearer 인증이고 인증 API만 공개로 표시된다`() {
         assertEquals(setOf("bearerAuth"), keys(spec.path("security").path(0)))
         val scheme = spec.path("components").path("securitySchemes").path("bearerAuth")
@@ -163,7 +185,74 @@ class OpenApiSpecTest(
                 .map { it.key }
                 .toSet()
         assertEquals(setOf("/auth/kakao/login", "/auth/refresh", "/auth/logout"), publicPaths)
-        publicPaths.forEach { assertEquals(0, operation(it, "post").path("security").size(), it) }
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource(
+        "/auth/kakao/login,200",
+        "/auth/refresh,200",
+        "/auth/logout,204",
+    )
+    fun `인증 API는 공개이고 성공 응답에 Set-Cookie를 선언한다`(
+        path: String,
+        status: String,
+    ) {
+        val operation = operation(path, "post")
+        assertEquals(0, operation.path("security").size(), path)
+        assertEquals(0, operation.path("parameters").size(), path)
+        assertTrue(
+            operation
+                .path("responses")
+                .path(status)
+                .path("headers")
+                .has("Set-Cookie"),
+            path,
+        )
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource("/auth/kakao/login", "/auth/refresh")
+    fun `로그인과 재발급의 200 응답은 AuthResponse 스키마를 참조한다`(path: String) {
+        assertEquals(
+            "#/components/schemas/AuthResponse",
+            operation(path, "post")
+                .path("responses")
+                .path("200")
+                .path("content")
+                .path("application/json")
+                .path("schema")
+                .path("\$ref")
+                .asString(),
+        )
+    }
+
+    @Test
+    fun `인증 API 응답 스키마와 enum이 components에 등록된다`() {
+        val authResponse = schema("AuthResponse")
+        assertTrue(authResponse.path("properties").has("accessToken"))
+        assertEquals(
+            "#/components/schemas/AuthMemberResponse",
+            authResponse
+                .path("properties")
+                .path("member")
+                .path("\$ref")
+                .asString(),
+        )
+        assertEquals(
+            "#/components/schemas/AuthProvider",
+            schema(
+                "AuthMemberResponse",
+            ).path("properties").path("provider").path("\$ref").asString(),
+        )
+        assertTrue(schema("AuthProvider").has("enum"))
+    }
+
+    @Test
+    fun `입력 본문이 없는 재발급과 로그아웃은 400 응답을 선언하지 않는다`() {
+        assertEquals(
+            setOf("200", "401", "403", "500", "503"),
+            keys(operation("/auth/refresh", "post").path("responses")),
+        )
         assertEquals(
             setOf("204", "403", "500", "503"),
             keys(operation("/auth/logout", "post").path("responses")),

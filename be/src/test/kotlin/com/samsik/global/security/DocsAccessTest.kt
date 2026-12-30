@@ -1,6 +1,7 @@
 package com.samsik.global.security
 
 import com.samsik.OpenApiTest
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -77,6 +78,14 @@ class DocsAccessTest(
         status: Int,
     ) {
         mockMvc.request(HttpMethod.valueOf(method), path).andExpect { status { isEqualTo(status) } }
+    }
+
+    @Test
+    fun `Swagger UI는 브라우저 새로고침 뒤에도 인증 토큰을 유지한다`() {
+        mockMvc.get("/swagger-ui/swagger-initializer.js").andExpect {
+            status { isOk() }
+            content { string(containsString("persistAuthorization")) }
+        }
     }
 
     @Test
