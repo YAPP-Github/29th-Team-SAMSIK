@@ -9,6 +9,7 @@
 #          BE_DEV_CERT_STAGING 1이면 Let's Encrypt staging에서 받는다 (처음 확인용)
 # secrets: AWS_DEV_DEPLOY_ROLE_ARN DEV 배포 Role ARN (GitHub OIDC)
 #          DISCORD_WEBHOOK_DEPLOY  배포 알림 디스코드 웹훅 URL (없으면 알림 생략)
+#          BE_DEV_SENTRY_DSN       Sentry 오류 수집 주소 (없으면 수집 생략)
 name: BE Deploy Dev
 
 on:
@@ -79,6 +80,8 @@ jobs:
           template: be/deploy/task-definition.dev.json
           variables: |
             IMAGE=${{ steps.app-image.outputs.image }}
+            SENTRY_DSN=${{ secrets.BE_DEV_SENTRY_DSN }}
+            SENTRY_RELEASE=${{ github.sha }}
 
       - id: nginx
         uses: ./.github/actions/ecs-deploy
