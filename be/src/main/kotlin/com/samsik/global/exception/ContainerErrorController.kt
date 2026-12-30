@@ -1,5 +1,6 @@
 package com.samsik.global.exception
 
+import com.samsik.global.monitoring.reportServerError
 import jakarta.servlet.RequestDispatcher
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
@@ -36,6 +37,7 @@ class ContainerErrorController(
         if (status >= 500) {
             val cause = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) as? Throwable
             log.error("컨테이너 수준 오류: status={}, uri={}", status, requestUri, cause)
+            cause?.let { reportServerError(it, frameworkCode(status)) }
         }
         response.writeProblem(jsonMapper, containerProblem(status, requestUri))
     }
