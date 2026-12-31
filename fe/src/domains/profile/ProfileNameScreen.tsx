@@ -14,7 +14,7 @@ type ProfileNameScreenProps = {
 
 export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: ProfileNameScreenProps) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col">
+    <main className="flex w-full flex-1 flex-col">
       <TopNavigation onBack={onBack} trailing="1/2" />
       <div className="flex flex-col gap-1.5 px-5 pt-4.5">
         <h1 className="text-heading-1 font-semibold">프로필을 설정해보세요</h1>
