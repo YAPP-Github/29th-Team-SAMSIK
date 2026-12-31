@@ -16,7 +16,11 @@ export function TopNavigation({ title, onBack, trailing }: TopNavigationProps) {
         <IconButton name="chevronLeft" label="뒤로 가기" onClick={onBack} />
       </div>
       <div className="min-w-0 flex-1">
-        {title && <h1 className="truncate text-center text-headline-1 font-medium">{title}</h1>}
+        {title && (
+          <h1 className="truncate text-center text-headline-1 font-semibold text-gray-900">
+            {title}
+          </h1>
+        )}
       </div>
       <div className="flex w-18 shrink-0 items-center justify-end text-body-2 font-semibold text-gray-800">
         {trailing}
