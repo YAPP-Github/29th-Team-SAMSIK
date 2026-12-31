@@ -1,13 +1,21 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
 import { Button } from "@/components/Button";
 import { parseParticipant, startParticipant } from "../_lib/participant";
 import { readRecords, toCsv } from "../_lib/records";
 
+const noSubscribe = () => () => {};
+
 /** 진행자가 참가자 번호를 넣고 휴대폰을 건네는 화면 */
 export default function UtStartPage() {
   const [error, setError] = useState<string | null>(null);
+  // JS가 뜨기 전에 누르면 브라우저가 폼을 직접 제출해 참가자 번호가 주소에 남는다
+  const ready = useSyncExternalStore(
+    noSubscribe,
+    () => true,
+    () => false,
+  );
 
   function start(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -39,7 +47,7 @@ export default function UtStartPage() {
         <p id="participant-error" role="alert" className="text-caption-1 font-normal text-danger">
           {error}
         </p>
-        <Button type="submit" full>
+        <Button type="submit" full disabled={!ready}>
           시작
         </Button>
       </form>
