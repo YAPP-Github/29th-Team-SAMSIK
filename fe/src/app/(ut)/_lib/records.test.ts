@@ -1,7 +1,20 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, type TestContext } from "node:test";
 import { parseParticipant } from "./participant.ts";
-import { readRecords, saveRecord, toCsv } from "./records.ts";
+import { keepDraft, readRecords, saveDrafts, saveRecord, toCsv } from "./records.ts";
+
+function usePhone(t: TestContext) {
+  const store = new Map([["ut.participant", "A01"]]);
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    },
+  });
+  // 앞 테스트에서 쓰다 만 글이 다음 테스트로 넘어가지 않게 비운다
+  t.after(saveDrafts);
+}
 
 test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", () => {
   const record = {
@@ -18,14 +31,7 @@ test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", (
 });
 
 test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t) => {
-  const store = new Map([["ut.participant", "A01"]]);
-  Object.defineProperty(globalThis, "localStorage", {
-    configurable: true,
-    value: {
-      getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, value: string) => store.set(key, value),
-    },
-  });
+  usePhone(t);
   t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("offline")));
   process.env.NEXT_PUBLIC_UT_SHEET_URL = "https://sheet.invalid";
   t.after(() => delete process.env.NEXT_PUBLIC_UT_SHEET_URL);
@@ -40,6 +46,36 @@ test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t
       ["A01", "둘째 답변"],
     ],
   );
+});
+
+test("보내지 않고 떠나도 쓰던 글이 남는다", (t) => {
+  usePhone(t);
+  keepDraft({ task: "test2", field: "답변", text: "저도 블로그" });
+  keepDraft({ task: "test2", field: "답변", text: "저도 블로그부터" });
+  saveDrafts();
+  assert.deepEqual(
+    readRecords().map(({ field, text }) => [field, text]),
+    [["답변 (쓰다 멈춤)", "저도 블로그부터"]],
+  );
+});
+
+test("이미 보낸 글은 쓰던 글로 다시 남지 않는다", (t) => {
+  usePhone(t);
+  keepDraft({ task: "test2", field: "답변", text: "저도 블로그부터" });
+  saveRecord({ task: "test2", field: "답변", text: "저도 블로그부터" });
+  saveDrafts();
+  assert.deepEqual(
+    readRecords().map(({ field }) => field),
+    ["답변"],
+  );
+});
+
+test("썼다가 모두 지운 글은 남지 않는다", (t) => {
+  usePhone(t);
+  keepDraft({ task: "test2", field: "답변", text: "저도" });
+  keepDraft({ task: "test2", field: "답변", text: "" });
+  saveDrafts();
+  assert.deepEqual(readRecords(), []);
 });
 
 test("참가자 번호는 소문자와 공백을 섞어 써도 같은 번호가 된다", () => {
