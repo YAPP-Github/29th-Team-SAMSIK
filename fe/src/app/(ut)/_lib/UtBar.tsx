@@ -1,0 +1,44 @@
+"use client";
+
+import { usePathname } from "next/navigation";
+import { useEffect, useSyncExternalStore } from "react";
+import { startClarity } from "@/utils/clarity";
+import { getParticipant } from "./participant";
+
+const LAST_TASK = 6;
+const noSubscribe = () => () => {};
+
+/**
+ * 진행자용 띠. 참가자가 앱 기능으로 착각하지 않게 앱 화면 밖에 둔다.
+ * Link가 아니라 a로 페이지를 새로 열어, 앞 태스크에서 입력하거나 누른 상태를 지운다.
+ */
+export function UtBar() {
+  const pathname = usePathname();
+  const participant = useSyncExternalStore(noSubscribe, getParticipant, () => null);
+  const task = Number(/^\/test(\d)/.exec(pathname)?.[1] ?? 0);
+
+  useEffect(() => {
+    if (!participant || !task) return;
+    startClarity(pathname);
+    window.clarity?.("set", "participant", participant);
+  }, [participant, task, pathname]);
+
+  if (!task) return null;
+  return (
+    <nav
+      aria-label="진행자용"
+      className="sticky top-0 z-10 flex h-8 shrink-0 items-center justify-between bg-gray-300 px-3 text-caption-1 font-normal text-gray-800"
+    >
+      <TaskLink task={task - 1} label="이전 태스크" />
+      <a href="/test">
+        {participant ?? "참가자 없음"} · test{task}
+      </a>
+      <TaskLink task={task + 1} label="다음 태스크" />
+    </nav>
+  );
+}
+
+function TaskLink({ task, label }: { task: number; label: string }) {
+  if (task < 1 || task > LAST_TASK) return <span className="text-gray-500">{label}</span>;
+  return <a href={`/test${task}`}>{label}</a>;
+}

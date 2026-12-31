@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { isPublicRoute, loginPath, safeReturnTo } from "./routes.ts";
 
-for (const path of ["/login", "/login/", "/ask"]) {
+for (const path of ["/login", "/login/", "/ask", "/test", "/test2", "/test2/home"]) {
   test(`공개로 정한 화면은 누구나 들어간다: ${path}`, () => {
     assert.equal(isPublicRoute(path), true);
   });
 }
 
-for (const path of ["/", "/me"]) {
+for (const path of ["/", "/me", "/test7", "/testing"]) {
   test(`공개로 정하지 않은 화면은 회원만 들어간다: ${path}`, () => {
     assert.equal(isPublicRoute(path), false);
   });
