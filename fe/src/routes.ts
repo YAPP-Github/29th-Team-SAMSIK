@@ -1,5 +1,7 @@
+export const KAKAO_CALLBACK_ROUTE = "/oauth/kakao/callback";
+
 /** 비회원도 들어올 수 있는 경로. 여기에 없는 경로는 모두 회원 전용이다 */
-const PUBLIC_ROUTES = ["/login", "/oauth/kakao/callback", "/ask"];
+const PUBLIC_ROUTES = ["/login", KAKAO_CALLBACK_ROUTE, "/ask"];
 
 export const isPublicRoute = (pathname: string) =>
   PUBLIC_ROUTES.includes(pathname.replace(/\/+$/, "") || "/");
