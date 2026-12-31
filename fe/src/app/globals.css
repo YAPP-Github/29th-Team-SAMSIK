@@ -22,3 +22,15 @@
   --font-sans:
     "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 }
+
+/* 모든 버튼은 누르는 동안 살짝 작아진다. 공통 Button을 쓰지 않는 버튼도 같게 하려고 여기에 둔다 */
+@layer base {
+  @media (prefers-reduced-motion: no-preference) {
+    button {
+      transition: scale 120ms ease-out;
+    }
+    button:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
+}
