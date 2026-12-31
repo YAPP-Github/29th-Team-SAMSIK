@@ -1,4 +1,9 @@
-// shortcut: 틀만 확인하는 빈 화면, 화면을 만들면 바꾼다
+"use client";
+
+import { useRouter } from "next/navigation";
+import { LoginView } from "@/domains/auth/LoginView";
+
 export default function Test1Page() {
-  return <main className="flex flex-1 items-center justify-center">test1 준비 중</main>;
+  const router = useRouter();
+  return <LoginView onStart={() => router.push("/test1/profile")} />;
 }

@@ -3,11 +3,13 @@ import bell from "./icons/bell.svg";
 import chevronLeft from "./icons/chevron-left.svg";
 import close from "./icons/close.svg";
 import copy from "./icons/copy.svg";
+import image from "./icons/image.svg";
 import link from "./icons/link.svg";
+import pencil from "./icons/pencil.svg";
 import send from "./icons/send.svg";
 import settings from "./icons/settings.svg";
 
-const ICONS = { bell, chevronLeft, close, copy, link, send, settings };
+const ICONS = { bell, chevronLeft, close, copy, image, link, pencil, send, settings };
 
 type IconProps = { name: keyof typeof ICONS };
 

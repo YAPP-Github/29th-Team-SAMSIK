@@ -18,7 +18,7 @@ test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", (
 });
 
 test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t) => {
-  const store = new Map<string, string>();
+  const store = new Map([["ut.participant", "A01"]]);
   Object.defineProperty(globalThis, "localStorage", {
     configurable: true,
     value: {
@@ -30,12 +30,15 @@ test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t
   process.env.NEXT_PUBLIC_UT_SHEET_URL = "https://sheet.invalid";
   t.after(() => delete process.env.NEXT_PUBLIC_UT_SHEET_URL);
 
-  saveRecord({ participant: "A01", task: "test2", field: "답변", text: "첫 답변" });
-  saveRecord({ participant: "A01", task: "test2", field: "답변", text: "둘째 답변" });
+  saveRecord({ task: "test2", field: "답변", text: "첫 답변" });
+  saveRecord({ task: "test2", field: "답변", text: "둘째 답변" });
 
   assert.deepEqual(
-    readRecords().map((record) => record.text),
-    ["첫 답변", "둘째 답변"],
+    readRecords().map(({ participant, text }) => [participant, text]),
+    [
+      ["A01", "첫 답변"],
+      ["A01", "둘째 답변"],
+    ],
   );
 });
 
