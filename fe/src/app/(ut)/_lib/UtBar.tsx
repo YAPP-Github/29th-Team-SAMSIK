@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useSyncExternalStore } from "react";
 import { startClarity } from "@/utils/clarity";
 import { getParticipant } from "./participant";
+import { saveDrafts } from "./records";
 
 const LAST_TASK = 6;
 const noSubscribe = () => () => {};
@@ -22,6 +23,11 @@ export function UtBar() {
     startClarity(pathname);
     window.clarity?.("set", "participant", participant);
   }, [participant, task, pathname]);
+
+  useEffect(() => {
+    window.addEventListener("pagehide", saveDrafts);
+    return () => window.removeEventListener("pagehide", saveDrafts);
+  }, []);
 
   if (!task) return null;
   return (

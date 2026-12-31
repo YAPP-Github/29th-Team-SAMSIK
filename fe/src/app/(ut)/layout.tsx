@@ -1,4 +1,5 @@
 import { UtBar } from "./_lib/UtBar";
+import { UtToastProvider } from "./_lib/UtToast";
 
 /**
  * UT가 끝나면 이 폴더와 routes.ts의 UT 경로를 지운다. main에는 병합하지 않는다.
@@ -8,7 +9,7 @@ export default function UtLayout({ children }: LayoutProps<"/">) {
   return (
     <div data-clarity-unmask="true" className="flex min-h-dvh flex-col">
       <UtBar />
-      {children}
+      <UtToastProvider>{children}</UtToastProvider>
     </div>
   );
 }
