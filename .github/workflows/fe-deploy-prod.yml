@@ -56,10 +56,16 @@ jobs:
           NEXT_PUBLIC_APP_ENV: production
           NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.FE_PROD_GA_MEASUREMENT_ID }}
           OTHER_GA_MEASUREMENT_ID: ${{ vars.FE_DEV_GA_MEASUREMENT_ID }}
+          NEXT_PUBLIC_CLARITY_PROJECT_ID: ${{ vars.FE_PROD_CLARITY_PROJECT_ID }}
+          OTHER_CLARITY_PROJECT_ID: ${{ vars.FE_DEV_CLARITY_PROJECT_ID }}
           NEXT_TELEMETRY_DISABLED: '1'
         run: |
           if [[ ! "$NEXT_PUBLIC_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || ! "$OTHER_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || "$NEXT_PUBLIC_GA_MEASUREMENT_ID" == "$OTHER_GA_MEASUREMENT_ID" ]]; then
             echo "::error::Configure distinct valid FE_DEV_GA_MEASUREMENT_ID and FE_PROD_GA_MEASUREMENT_ID variables."
+            exit 1
+          fi
+          if [[ ! "$NEXT_PUBLIC_CLARITY_PROJECT_ID" =~ ^[a-z0-9]+$ || ! "$OTHER_CLARITY_PROJECT_ID" =~ ^[a-z0-9]+$ || "$NEXT_PUBLIC_CLARITY_PROJECT_ID" == "$OTHER_CLARITY_PROJECT_ID" ]]; then
+            echo "::error::Configure distinct valid FE_DEV_CLARITY_PROJECT_ID and FE_PROD_CLARITY_PROJECT_ID variables."
             exit 1
           fi
           pnpm build
