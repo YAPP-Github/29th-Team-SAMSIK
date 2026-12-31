@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ProfileIntroScreen } from "@/domains/profile/ProfileIntroScreen";
-import { saveRecord } from "../../_lib/records";
+import { keepDraft, saveRecord } from "../../_lib/records";
 import { useProfileDraft } from "../profile-draft";
 
 export default function Test1IntroPage() {
@@ -12,9 +12,15 @@ export default function Test1IntroPage() {
   return (
     <ProfileIntroScreen
       intro={profile.intro}
-      onIntroChange={(intro) => updateProfile({ intro })}
+      onIntroChange={(intro) => {
+        updateProfile({ intro });
+        keepDraft({ task: "test1", field: "한 줄 소개", text: intro });
+      }}
       affiliation={profile.affiliation}
-      onAffiliationChange={(affiliation) => updateProfile({ affiliation })}
+      onAffiliationChange={(affiliation) => {
+        updateProfile({ affiliation });
+        keepDraft({ task: "test1", field: "현 소속", text: affiliation });
+      }}
       onBack={() => router.push("/test1/profile")}
       onNext={() => {
         // 비워 둔 것도 결과라서 빈 값도 남긴다
