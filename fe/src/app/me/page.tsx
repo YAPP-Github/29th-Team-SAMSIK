@@ -11,7 +11,7 @@ export default function MePage() {
   if (session.status !== "member") return null;
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col gap-4 px-5 pt-20">
+    <main className="flex min-h-dvh flex-col gap-4 px-5 pt-20">
       <h1 className="text-title-3 font-bold">{session.member.nickname ?? "이름 없음"}님</h1>
       <p className="text-body-2 text-gray-700">
         {session.member.provider} · {session.member.id}

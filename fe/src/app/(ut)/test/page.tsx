@@ -28,7 +28,7 @@ export default function UtStartPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col gap-4 px-5 pt-20 pb-8">
+    <main className="flex w-full flex-1 flex-col gap-4 px-5 pt-20 pb-8">
       <h1 className="text-heading-1 font-semibold">UT 시작</h1>
       <form onSubmit={start} className="flex flex-col gap-3">
         <label htmlFor="participant" className="text-body-3 font-normal text-gray-700">
