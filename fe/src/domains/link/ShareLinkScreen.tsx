@@ -24,7 +24,7 @@ export function ShareLinkScreen({
   onShareLink,
 }: ShareLinkScreenProps) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col">
+    <main className="flex w-full flex-1 flex-col">
       <TopNavigation
         onBack={onBack}
         trailing={
@@ -39,7 +39,7 @@ export function ShareLinkScreen({
           내 경험이 궁금한 사람에게 링크를 공유해 보세요
         </p>
       </div>
-      <div className="flex shrink-0 snap-x snap-mandatory scroll-px-14.5 gap-4 overflow-x-auto px-14.5 pt-9.5 pb-2">
+      <div className="flex shrink-0 snap-x snap-mandatory scroll-px-14.5 scrollbar-none gap-4 overflow-x-auto px-14.5 pt-9.5 pb-2">
         <ProfileCard profile={profile}>
           <button
             type="button"

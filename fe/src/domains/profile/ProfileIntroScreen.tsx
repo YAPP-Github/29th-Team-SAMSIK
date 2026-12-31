@@ -21,7 +21,7 @@ export function ProfileIntroScreen({
   onNext,
 }: ProfileIntroScreenProps) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col">
+    <main className="flex w-full flex-1 flex-col">
       <TopNavigation onBack={onBack} trailing="2/2" />
       <div className="flex flex-col gap-1.5 px-5 pt-4.5">
         <h1 className="text-heading-1 font-semibold">어디에서, 무엇을 하나요?</h1>

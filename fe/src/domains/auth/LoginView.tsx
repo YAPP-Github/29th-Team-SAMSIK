@@ -7,7 +7,7 @@ type LoginViewProps = { onStart: () => void; error?: string | null };
 
 export function LoginView({ onStart, error }: LoginViewProps) {
   return (
-    <main className="mx-auto flex w-full max-w-sm flex-1 flex-col items-center pt-19 pb-5">
+    <main className="flex w-full flex-1 flex-col items-center pt-19 pb-5">
       <Image src={wordmark} alt="nugett" />
       <h1 className="mt-5 text-center text-title-2 font-bold text-gray-900">
         내 경험,
