@@ -1,9 +1,8 @@
 import type { SocialLoginRequest } from "@/api/generated/model";
-import { safeReturnTo } from "../../routes.ts";
+import { KAKAO_CALLBACK_ROUTE, safeReturnTo } from "../../routes.ts";
 
 const AUTHORIZE_URL = "https://kauth.kakao.com/oauth/authorize";
 const STORAGE_KEY = "nugett.kakao-login";
-const CALLBACK_PATH = "/oauth/kakao/callback";
 
 /** 카카오에 다녀오는 동안 보관하는 값. 카카오 페이지를 거치면 앱 메모리가 사라져 sessionStorage에 둔다 */
 type Pending = { state: string; nonce: string; codeVerifier: string; returnTo: string };
@@ -46,7 +45,7 @@ export async function createKakaoAuthorizeUrl(
   const params = new URLSearchParams({
     response_type: "code",
     client_id: clientId,
-    redirect_uri: origin + CALLBACK_PATH,
+    redirect_uri: origin + KAKAO_CALLBACK_ROUTE,
     state: pending.state,
     nonce: pending.nonce,
     code_challenge: await codeChallenge(pending.codeVerifier),
@@ -78,7 +77,7 @@ export function readKakaoCallback(
     returnTo,
     request: {
       code,
-      redirectUri: origin + CALLBACK_PATH,
+      redirectUri: origin + KAKAO_CALLBACK_ROUTE,
       nonce: pending.nonce,
       codeVerifier: pending.codeVerifier,
     },
