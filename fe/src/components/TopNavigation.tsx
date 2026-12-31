@@ -18,7 +18,7 @@ export function TopNavigation({ title, onBack, trailing }: TopNavigationProps) {
       <div className="min-w-0 flex-1">
         {title && <h1 className="truncate text-center text-headline-1 font-medium">{title}</h1>}
       </div>
-      <div className="flex w-18 shrink-0 items-center justify-end text-body-2 font-medium text-gray-700">
+      <div className="flex w-18 shrink-0 items-center justify-end text-body-2 font-semibold text-gray-800">
         {trailing}
       </div>
     </header>

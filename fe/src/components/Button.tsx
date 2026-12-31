@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 
 const VARIANTS = {
-  primary: "bg-gray-1000 font-medium text-gray-00 disabled:bg-gray-400",
+  primary: "bg-gray-900 font-medium text-gray-00 disabled:bg-gray-400",
   secondary: "bg-gray-200 font-medium text-gray-1000",
   outline: "border border-gray-400 bg-gray-00 font-medium text-gray-1000",
   text: "font-normal text-gray-700",
