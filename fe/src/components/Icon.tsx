@@ -1,15 +1,33 @@
 import Image from "next/image";
 import bell from "./icons/bell.svg";
+import check from "./icons/check.svg";
+import chevronDown from "./icons/chevron-down.svg";
 import chevronLeft from "./icons/chevron-left.svg";
 import close from "./icons/close.svg";
 import copy from "./icons/copy.svg";
 import image from "./icons/image.svg";
 import link from "./icons/link.svg";
+import lock from "./icons/lock.svg";
+import moreVertical from "./icons/more-vertical.svg";
 import pencil from "./icons/pencil.svg";
 import send from "./icons/send.svg";
 import settings from "./icons/settings.svg";
 
-const ICONS = { bell, chevronLeft, close, copy, image, link, pencil, send, settings };
+const ICONS = {
+  bell,
+  check,
+  chevronDown,
+  chevronLeft,
+  close,
+  copy,
+  image,
+  link,
+  lock,
+  moreVertical,
+  pencil,
+  send,
+  settings,
+};
 
 type IconProps = { name: keyof typeof ICONS };
 
