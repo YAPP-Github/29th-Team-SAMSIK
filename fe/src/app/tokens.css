@@ -1,0 +1,165 @@
+/*
+ * Figma DS CORE에서 만든 파일. 직접 고치지 않는다. ds-sync 스킬로 다시 만든다.
+ *
+ * 아래 값은 토큰으로 만들지 않고, Figma에서 바뀌면 diff에 보이도록 적어 둔다.
+ * 글꼴: Pretendard
+ * 간격(px): 0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 64, 80
+ */
+@theme {
+  --color-*: initial;
+  --color-alpha-100: #00000007;
+  --color-alpha-200: #0000000c;
+  --color-alpha-300: #00000010;
+  --color-alpha-400: #00000021;
+  --color-alpha-500: #0000002c;
+  --color-alpha-600: #0000004c;
+  --color-alpha-700: #00000074;
+  --color-alpha-800: #000000a2;
+  --color-alpha-900: #000000d0;
+  --color-alpha-1000: #000000e3;
+  --color-blue-100: #e6f5fb;
+  --color-blue-200: #cfeefb;
+  --color-blue-300: #b4e6fb;
+  --color-blue-400: #97defa;
+  --color-blue-500: #75d1f3;
+  --color-blue-600: #4bbbe3;
+  --color-blue-700: #1195bb;
+  --color-blue-800: #006884;
+  --color-blue-900: #003646;
+  --color-blue-1000: #00202b;
+  --color-gray-00: #ffffff;
+  --color-gray-100: #f7f8f9;
+  --color-gray-200: #f3f4f5;
+  --color-gray-300: #eeeff1;
+  --color-gray-400: #dcdee3;
+  --color-gray-500: #d1d3d8;
+  --color-gray-600: #b0b3ba;
+  --color-gray-700: #868b94;
+  --color-gray-800: #555d6d;
+  --color-gray-900: #2a3038;
+  --color-gray-1000: #1a1c20;
+  --color-green-100: #e9fcea;
+  --color-green-200: #d4fed7;
+  --color-green-300: #bcffc1;
+  --color-green-400: #a1ffab;
+  --color-green-500: #7dea8c;
+  --color-green-600: #56c868;
+  --color-green-700: #38a04b;
+  --color-green-800: #236f32;
+  --color-green-900: #103a18;
+  --color-green-1000: #08220c;
+  --color-pink-100: #fcf3fc;
+  --color-pink-200: #fdebfc;
+  --color-pink-300: #fde2fd;
+  --color-pink-400: #fed8fd;
+  --color-pink-500: #f4b7f3;
+  --color-pink-600: #dd88de;
+  --color-pink-700: #bb5dbc;
+  --color-pink-800: #863a87;
+  --color-pink-900: #481b49;
+  --color-pink-1000: #2c0d2c;
+  --color-red-100: #fdf0f0;
+  --color-red-200: #fde7e7;
+  --color-red-300: #fed4d2;
+  --color-red-400: #feb7b3;
+  --color-red-500: #fe928d;
+  --color-red-600: #fc6a66;
+  --color-red-700: #fa342c;
+  --color-red-800: #ca1d13;
+  --color-red-900: #921708;
+  --color-red-1000: #4a1209;
+  --color-static-black: #000000;
+  --color-static-white: #ffffff;
+  --color-yellow-100: #fcf4dc;
+  --color-yellow-200: #fcebb8;
+  --color-yellow-300: #fde28d;
+  --color-yellow-400: #fed758;
+  --color-yellow-500: #efc23f;
+  --color-yellow-600: #d3a52f;
+  --color-yellow-700: #aa8026;
+  --color-yellow-800: #79561e;
+  --color-yellow-900: #412b0c;
+  --color-yellow-1000: #281805;
+
+  --radius-*: initial;
+  --radius-r1: 4px;
+  --radius-r2: 6px;
+  --radius-r3: 8px;
+  --radius-r4: 12px;
+  --radius-r5: 16px;
+  --radius-r6: 20px;
+  --radius-r7: 24px;
+  --radius-r8: 28px;
+
+  --text-*: initial;
+
+  /* Body 1: 16px / 24px / 0px · Semibold, Medium, Regular */
+  --text-body-1: 1rem;
+  --text-body-1--line-height: 1.5rem;
+  --text-body-1--letter-spacing: 0;
+
+  /* Body 2: 14px / 20px / 0px · Semibold, Medium, Regular */
+  --text-body-2: 0.875rem;
+  --text-body-2--line-height: 1.25rem;
+  --text-body-2--letter-spacing: 0;
+
+  /* Body 3: 13px / 18px / 0px · Semibold, Medium, Regular */
+  --text-body-3: 0.8125rem;
+  --text-body-3--line-height: 1.125rem;
+  --text-body-3--letter-spacing: 0;
+
+  /* Caption 1: 12px / 16px / 0px · Semibold, Medium, Regular */
+  --text-caption-1: 0.75rem;
+  --text-caption-1--line-height: 1rem;
+  --text-caption-1--letter-spacing: 0;
+
+  /* Caption 2: 11px / 14px / 0px · Semibold, Medium, Regular */
+  --text-caption-2: 0.6875rem;
+  --text-caption-2--line-height: 0.875rem;
+  --text-caption-2--letter-spacing: 0;
+
+  /* Display 1: 56px / 72px / -0.6px · Bold, Medium, Regular */
+  --text-display-1: 3.5rem;
+  --text-display-1--line-height: 4.5rem;
+  --text-display-1--letter-spacing: -0.0375rem;
+
+  /* Display 2: 40px / 52px / -0.6px · Bold, Medium, Regular */
+  --text-display-2: 2.5rem;
+  --text-display-2--line-height: 3.25rem;
+  --text-display-2--letter-spacing: -0.0375rem;
+
+  /* Display 3: 36px / 48px / -0.6px · Bold, Medium, Regular */
+  --text-display-3: 2.25rem;
+  --text-display-3--line-height: 3rem;
+  --text-display-3--letter-spacing: -0.0375rem;
+
+  /* Heading 1: 22px / 30px / -0.6px · Semibold, Medium, Regular */
+  --text-heading-1: 1.375rem;
+  --text-heading-1--line-height: 1.875rem;
+  --text-heading-1--letter-spacing: -0.0375rem;
+
+  /* Heading 2: 20px / 28px / -0.6px · Semibold, Medium, Regular */
+  --text-heading-2: 1.25rem;
+  --text-heading-2--line-height: 1.75rem;
+  --text-heading-2--letter-spacing: -0.0375rem;
+
+  /* Headline 1: 18px / 26px / -0.6px · Semibold, Medium, Regular */
+  --text-headline-1: 1.125rem;
+  --text-headline-1--line-height: 1.625rem;
+  --text-headline-1--letter-spacing: -0.0375rem;
+
+  /* Title 1: 32px / 44px / -0.6px · Bold, Medium, Regular */
+  --text-title-1: 2rem;
+  --text-title-1--line-height: 2.75rem;
+  --text-title-1--letter-spacing: -0.0375rem;
+
+  /* Title 2: 28px / 38px / -0.6px · Bold, Medium, Regular */
+  --text-title-2: 1.75rem;
+  --text-title-2--line-height: 2.375rem;
+  --text-title-2--letter-spacing: -0.0375rem;
+
+  /* Title 3: 24px / 32px / -0.6px · Bold, Medium, Regular */
+  --text-title-3: 1.5rem;
+  --text-title-3--line-height: 2rem;
+  --text-title-3--letter-spacing: -0.0375rem;
+}
