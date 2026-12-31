@@ -64,8 +64,11 @@ jobs:
             echo "::error::Configure distinct valid FE_DEV_GA_MEASUREMENT_ID and FE_PROD_GA_MEASUREMENT_ID variables."
             exit 1
           fi
-          if [[ ! "$NEXT_PUBLIC_CLARITY_PROJECT_ID" =~ ^[a-z0-9]+$ || ! "$OTHER_CLARITY_PROJECT_ID" =~ ^[a-z0-9]+$ || "$NEXT_PUBLIC_CLARITY_PROJECT_ID" == "$OTHER_CLARITY_PROJECT_ID" ]]; then
-            echo "::error::Configure distinct valid FE_DEV_CLARITY_PROJECT_ID and FE_PROD_CLARITY_PROJECT_ID variables."
+          # 운영 프로젝트를 만들기 전에는 비어 있다. 비어 있으면 Clarity 없이 배포한다
+          if [[ -z "$NEXT_PUBLIC_CLARITY_PROJECT_ID" ]]; then
+            echo "::warning::FE_PROD_CLARITY_PROJECT_ID is not set. Deploying without Clarity."
+          elif [[ ! "$NEXT_PUBLIC_CLARITY_PROJECT_ID" =~ ^[a-z0-9]+$ || "$NEXT_PUBLIC_CLARITY_PROJECT_ID" == "$OTHER_CLARITY_PROJECT_ID" ]]; then
+            echo "::error::Configure a valid FE_PROD_CLARITY_PROJECT_ID variable that differs from FE_DEV_CLARITY_PROJECT_ID."
             exit 1
           fi
           pnpm build

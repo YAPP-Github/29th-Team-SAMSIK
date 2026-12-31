@@ -83,7 +83,7 @@ trackEvent("button_click", { button_type: "start" });
 
 ## Microsoft Clarity
 
-세션 녹화와 히트맵을 본다. GA4처럼 개발·운영 프로젝트를 나누고, 배포할 때 `NEXT_PUBLIC_CLARITY_PROJECT_ID`를 주입한다. 값이 없는 로컬과 PR CI에서는 켜지지 않는다.
+세션 녹화와 히트맵을 본다. GA4처럼 개발·운영 프로젝트를 나누고, 배포할 때 `NEXT_PUBLIC_CLARITY_PROJECT_ID`를 주입한다. 값이 없는 로컬과 PR CI에서는 켜지지 않는다. 운영 변수를 등록하기 전까지 운영 배포도 Clarity 없이 나간다.
 
 | 환경 | GitHub Actions 변수          |
 | ---- | ---------------------------- |
