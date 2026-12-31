@@ -36,7 +36,7 @@ export default function AskPage() {
     );
   }
   return (
-    <main className="mx-auto flex min-h-dvh max-w-sm flex-col gap-4 px-5 pt-20 pb-8">
+    <main className="flex min-h-dvh flex-col gap-4 px-5 pt-20 pb-8">
       <h1 className="text-heading-2 font-semibold">질문 쓰기</h1>
       <textarea
         ref={draft}
