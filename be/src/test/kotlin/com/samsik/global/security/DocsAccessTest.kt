@@ -1,6 +1,7 @@
 package com.samsik.global.security
 
 import com.samsik.OpenApiTest
+import org.hamcrest.Matchers.containsString
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
@@ -19,6 +20,8 @@ import org.springframework.test.web.servlet.setup.DefaultMockMvcBuilder
 import org.springframework.test.web.servlet.setup.MockMvcBuilders
 import org.springframework.web.context.WebApplicationContext
 import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -29,6 +32,26 @@ import kotlin.test.assertTrue
 private class ChainConfig {
     @Bean
     fun jsonMapper(): JsonMapper = JsonMapper.builder().build()
+
+    @Bean
+    fun jwtProvider(): JwtProvider =
+        JwtProvider(
+            AuthProperties(
+                jwt =
+                    AuthProperties.Jwt(
+                        "test-jwt-secret-0123456789abcdef0123456789",
+                        Duration.ofMinutes(30),
+                    ),
+                refresh =
+                    AuthProperties.Refresh(
+                        Duration.ofDays(14),
+                        cookieSecure = true,
+                        cookieSameSite = "Lax",
+                    ),
+                kakao = AuthProperties.Kakao("", "", emptyList(), "", "", ""),
+            ),
+            Clock.systemUTC(),
+        )
 }
 
 @OpenApiTest
@@ -55,6 +78,14 @@ class DocsAccessTest(
         status: Int,
     ) {
         mockMvc.request(HttpMethod.valueOf(method), path).andExpect { status { isEqualTo(status) } }
+    }
+
+    @Test
+    fun `Swagger UI는 브라우저 새로고침 뒤에도 인증 토큰을 유지한다`() {
+        mockMvc.get("/swagger-ui/swagger-initializer.js").andExpect {
+            status { isOk() }
+            content { string(containsString("persistAuthorization")) }
+        }
     }
 
     @Test

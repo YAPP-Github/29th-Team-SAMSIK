@@ -1,0 +1,51 @@
+{
+  "family": "samsik-redis-dev",
+  "requiresCompatibilities": ["EC2"],
+  "networkMode": "host",
+  "runtimePlatform": {
+    "cpuArchitecture": "ARM64",
+    "operatingSystemFamily": "LINUX"
+  },
+  "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/samsik-dev-ecs-task-exec",
+  "volumes": [
+    { "name": "redis-data", "host": { "sourcePath": "/opt/samsik-redis" } }
+  ],
+  "containerDefinitions": [
+    {
+      "name": "redis",
+      "image": "public.ecr.aws/docker/library/redis:7.4-alpine",
+      "essential": true,
+      "memory": 128,
+      "command": [
+        "sh",
+        "-c",
+        "exec docker-entrypoint.sh redis-server --bind 172.17.0.1 --requirepass \"$REDIS_PASSWORD\" --maxmemory 64mb --maxmemory-policy noeviction --appendonly yes --save ''"
+      ],
+      "portMappings": [
+        { "containerPort": 6379, "hostPort": 6379, "protocol": "tcp" }
+      ],
+      "secrets": [
+        { "name": "REDIS_PASSWORD", "valueFrom": "arn:aws:ssm:${AWS_REGION}:${AWS_ACCOUNT_ID}:parameter/samsik/dev/be/REDIS_PASSWORD" }
+      ],
+      "mountPoints": [
+        { "sourceVolume": "redis-data", "containerPath": "/data" }
+      ],
+      "healthCheck": {
+        "command": ["CMD-SHELL", "REDISCLI_AUTH=\"$REDIS_PASSWORD\" redis-cli -h 172.17.0.1 ping | grep -q PONG"],
+        "interval": 10,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 10
+      },
+      "stopTimeout": 10,
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/samsik-be-dev",
+          "awslogs-region": "${AWS_REGION}",
+          "awslogs-stream-prefix": "redis"
+        }
+      }
+    }
+  ]
+}

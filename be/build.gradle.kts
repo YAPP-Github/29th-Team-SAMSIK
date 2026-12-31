@@ -29,6 +29,8 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-security")
+    implementation("org.springframework.security:spring-security-oauth2-jose")
+    implementation("org.springframework.boot:spring-boot-starter-data-redis")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
@@ -71,10 +73,11 @@ spotless {
 
 tasks.withType<Test> {
     useJUnitPlatform()
-    // 개발자 셸의 DB 접속 정보와 Spring 설정이 테스트로 새어 실제 DB에 붙는 일을 막는다
-    val dbEnvironment = setOf("DB_URL", "DB_USERNAME", "DB_PASSWORD")
+    // 개발자 셸의 접속 정보, 비밀값, Spring 설정이 테스트로 새어 실제 DB·Redis·카카오에 붙는 일을 막는다
+    val dbEnvironment = setOf("DB_URL", "DB_USERNAME", "DB_PASSWORD", "JWT_SECRET")
+    val secretPrefixes = listOf("SPRING", "REDIS_", "KAKAO_")
     environment.keys
-        .filter { it.startsWith("SPRING") || it in dbEnvironment }
+        .filter { key -> secretPrefixes.any { key.startsWith(it) } || key in dbEnvironment }
         .forEach { environment.remove(it) }
     testLogging {
         exceptionFormat = TestExceptionFormat.FULL

@@ -30,24 +30,26 @@ export default function AskPage() {
 
   if (sent) {
     return (
-      <main className="flex min-h-dvh items-center justify-center font-bold">질문을 보냈어요</main>
+      <main className="flex min-h-dvh items-center justify-center font-semibold">
+        질문을 보냈어요
+      </main>
     );
   }
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col gap-4 px-5 pt-20 pb-8">
-      <h1 className="text-xl font-bold">질문 쓰기</h1>
+      <h1 className="text-heading-2 font-semibold">질문 쓰기</h1>
       <textarea
         ref={draft}
         aria-label="질문"
         onChange={(e) => sessionStorage.setItem(DRAFT_KEY, e.target.value)}
-        className="min-h-40 rounded-xl border border-grey-200 p-4"
+        className="min-h-40 rounded-r4 border border-gray-400 p-4"
         placeholder="내용을 자유롭게 작성해주세요."
       />
       <button
         type="button"
         onClick={send}
         disabled={status === "loading"}
-        className="mt-auto h-13.5 rounded-xl bg-grey-900 font-semibold text-white disabled:opacity-50"
+        className="mt-auto h-13.5 rounded-r4 bg-gray-1000 font-semibold text-static-white disabled:opacity-50"
       >
         {status === "member" ? "질문 보내기" : "로그인하고 질문하기"}
       </button>

@@ -23,7 +23,12 @@ class SecurityProblemHandler(
         request: HttpServletRequest,
         response: HttpServletResponse,
         authException: AuthenticationException,
-    ) = write(request, response, CommonErrorCode.AUTHENTICATION_REQUIRED)
+    ) = write(
+        request,
+        response,
+        request.getAttribute(JwtAuthenticationFilter.AUTH_ERROR_ATTRIBUTE) as? ErrorCode
+            ?: CommonErrorCode.AUTHENTICATION_REQUIRED,
+    )
 
     override fun handle(
         request: HttpServletRequest,

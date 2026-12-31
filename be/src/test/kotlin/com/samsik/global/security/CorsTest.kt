@@ -78,7 +78,7 @@ class CorsTest(
         assertEquals(200, response.status)
         assertEquals(origin, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
         assertEquals(headers, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS))
-        assertNull(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+        assertEquals("true", response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
         assertEquals(
             "GET,POST,OPTIONS",
             response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_METHODS),
@@ -124,7 +124,7 @@ class CorsTest(
             mockMvc.get("/secured/member") { header(HttpHeaders.ORIGIN, APP) }.andReturn().response
         assertEquals(401, response.status)
         assertEquals(APP, response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
-        assertNull(response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
+        assertEquals("true", response.getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_CREDENTIALS))
         assertEquals("X-Request-Id", response.getHeader(HttpHeaders.ACCESS_CONTROL_EXPOSE_HEADERS))
     }
 

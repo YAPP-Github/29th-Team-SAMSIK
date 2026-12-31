@@ -12,13 +12,21 @@
       "name": "samsik-be",
       "image": "${IMAGE}",
       "essential": true,
-      "memory": 1536,
+      "memory": 1280,
       "portMappings": [
         { "containerPort": 8080, "hostPort": 8080, "protocol": "tcp" }
       ],
       "environment": [
         { "name": "SPRING_PROFILES_ACTIVE", "value": "dev,nodb" },
-        { "name": "CORS_ALLOWED_ORIGINS", "value": "https://d2dplzace6weby.cloudfront.net" }
+        { "name": "CORS_ALLOWED_ORIGINS", "value": "https://int.nugett.co.kr,http://localhost:3000" },
+        { "name": "KAKAO_ALLOWED_REDIRECT_URIS", "value": "https://int.nugett.co.kr/oauth/kakao/callback,http://localhost:3000/oauth/kakao/callback" },
+        { "name": "REDIS_HOST", "value": "172.17.0.1" }
+      ],
+      "secrets": [
+        { "name": "JWT_SECRET", "valueFrom": "arn:aws:ssm:${AWS_REGION}:${AWS_ACCOUNT_ID}:parameter/samsik/dev/be/JWT_SECRET" },
+        { "name": "REDIS_PASSWORD", "valueFrom": "arn:aws:ssm:${AWS_REGION}:${AWS_ACCOUNT_ID}:parameter/samsik/dev/be/REDIS_PASSWORD" },
+        { "name": "KAKAO_CLIENT_ID", "valueFrom": "arn:aws:ssm:${AWS_REGION}:${AWS_ACCOUNT_ID}:parameter/samsik/dev/be/KAKAO_CLIENT_ID" },
+        { "name": "KAKAO_CLIENT_SECRET", "valueFrom": "arn:aws:ssm:${AWS_REGION}:${AWS_ACCOUNT_ID}:parameter/samsik/dev/be/KAKAO_CLIENT_SECRET" }
       ],
       "healthCheck": {
         "command": ["CMD", "/app/healthcheck.sh"],

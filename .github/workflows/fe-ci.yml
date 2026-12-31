@@ -1,6 +1,6 @@
 # FE PR 필수 검사: fe/에서 lint, 포맷 확인, 타입 검사, 테스트, 정적 빌드를 돌린다. (main 규칙의 필수 체크)
 # 대상 브랜치를 가리지 않고 모든 PR에서 돈다. 다른 작업 브랜치에 쌓은 PR도 검사한다. int는 PR 없이 병합한다.
-# fe/와 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
+# fe/, be/spec/openapi.yaml, 이 파일이 바뀌지 않은 PR은 검사 없이 통과한다. 필수 체크라서 workflow 자체는 항상 돌고, 안에서 건너뛴다.
 # (paths 필터로 workflow를 아예 안 돌리면 체크가 "대기 중"으로 남아 병합이 막힌다)
 # 커밋 hook은 우회할 수 있고 Next 16은 빌드 때 lint를 돌리지 않아서 CI가 최종 방어선이다.
 name: FE CI
@@ -37,7 +37,7 @@ jobs:
         run: |
           set -euo pipefail
           # fe/ 앱(package.json)이 아직 없으면 검사할 것이 없다
-          if [ -f fe/package.json ] && git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(fe/|\.github/workflows/fe-ci\.yml$)'; then
+          if [ -f fe/package.json ] && git diff --name-only "$BASE_SHA...$HEAD_SHA" | grep -qE '^(fe/|be/spec/openapi\.yaml$|\.github/workflows/fe-ci\.yml$)'; then
             echo "fe=true" >> "$GITHUB_OUTPUT"
           else
             echo "fe/ 변경 없음 또는 fe/ 앱 없음: 통과"
@@ -88,3 +88,11 @@ jobs:
         run: pnpm build
         env:
           NEXT_TELEMETRY_DISABLED: 1
+
+      # BE 명세로 FE API 코드를 다시 만들어도 생성과 타입 검사가 통과해야 한다.
+      # 명세만 바꾼 BE PR도 여기서 잡는다. 위 검사는 커밋된 코드로 끝낸 뒤 마지막에 돌린다.
+      - name: API code generation
+        if: steps.changes.outputs.fe == 'true'
+        run: |
+          pnpm api:generate
+          pnpm typecheck

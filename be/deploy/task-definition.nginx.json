@@ -7,18 +7,27 @@
     "operatingSystemFamily": "LINUX"
   },
   "executionRoleArn": "arn:aws:iam::${AWS_ACCOUNT_ID}:role/samsik-${ENV}-ecs-task-exec",
+  "volumes": [
+    { "name": "letsencrypt", "host": { "sourcePath": "/opt/letsencrypt" } }
+  ],
   "containerDefinitions": [
     {
       "name": "samsik-nginx",
       "image": "${IMAGE}",
       "essential": true,
-      "memory": 64,
+      "memory": 128,
       "portMappings": [
-        { "containerPort": 80, "hostPort": 80, "protocol": "tcp" }
+        { "containerPort": 80, "hostPort": 80, "protocol": "tcp" },
+        { "containerPort": 443, "hostPort": 443, "protocol": "tcp" }
       ],
       "environment": [
         { "name": "NGINX_ENV", "value": "${ENV}" },
-        { "name": "UPSTREAM_PORTS", "value": "${UPSTREAM_PORTS}" }
+        { "name": "UPSTREAM_PORTS", "value": "${UPSTREAM_PORTS}" },
+        { "name": "CERT_DOMAIN", "value": "${CERT_DOMAIN}" },
+        { "name": "CERT_STAGING", "value": "${CERT_STAGING}" }
+      ],
+      "mountPoints": [
+        { "sourceVolume": "letsencrypt", "containerPath": "/etc/letsencrypt" }
       ],
       "healthCheck": {
         "command": ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/nginx-health || exit 1"],

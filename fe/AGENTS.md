@@ -23,9 +23,12 @@ Next.js 16 (App Router) · React 19 · TypeScript · Tailwind v4 · Node 26 · p
 
 ## 스타일
 
-- Tailwind 클래스만 쓴다. 색은 `src/app/globals.css`의 `@theme`에 있는 토큰만 쓸 수 있고, 없는 클래스는 lint 에러다.
-- 팔레트 이름(`grey-500`)을 그대로 쓰고, 용도가 정해진 색은 별칭(`primary`, `danger`)을 쓴다.
-- 임의 값(`bg-[#123456]`)은 lint 에러다. 토큰이 필요하면 PD와 정해서 `@theme`에 추가한다.
+- Tailwind 클래스만 쓴다. 색, 글자 크기, 모서리는 토큰에 있는 것만 쓸 수 있고, 없는 클래스는 lint 에러다.
+- `src/app/tokens.css`는 Figma DS CORE에서 만든 파일이다. 직접 고치지 않고 `ds-sync` 스킬로 다시 만든다. 이름은 Figma와 같다(`bg-gray-100`, `text-body-1`, `rounded-r4`).
+- 용도가 정해진 색은 `src/app/globals.css`의 별칭(`foreground`, `danger`)을 쓴다. Figma에 아직 용도별 색이 없어 별칭은 FE가 정한 것이다.
+- 글자 크기 클래스에 행간과 자간이 들어 있다. 두께는 Figma 스타일에 있는 것만 고른다. 예: `Heading 2/Semibold`는 `text-heading-2 font-semibold`, `Regular`는 `font-normal`.
+- 간격은 Tailwind 기본 단위를 쓴다(1 = 4px). Figma `Spacing/16`은 `p-4`다. 이름을 맞추면 `p-4`가 4px로 바뀌므로 토큰을 만들지 않는다.
+- 임의 값(`bg-[#123456]`)은 lint 에러다. 토큰이 필요하면 PD가 Figma에 추가한 뒤 `ds-sync`를 돌린다.
 - Dialog, Select처럼 동작이 어려운 컴포넌트는 직접 만들지 말고 headless 라이브러리를 붙인다(팀과 먼저 상의).
 
 ## 코드 원칙

@@ -41,7 +41,7 @@ export function KakaoCallback() {
 
   if (!login.error) {
     return (
-      <main className="flex min-h-dvh items-center justify-center text-grey-500">로그인 중…</main>
+      <main className="flex min-h-dvh items-center justify-center text-gray-700">로그인 중…</main>
     );
   }
   return (
@@ -50,9 +50,9 @@ export function KakaoCallback() {
         {login.error.message}
       </p>
       {login.error.requestId && (
-        <p className="text-sm text-grey-500">문의 번호 {login.error.requestId}</p>
+        <p className="text-body-2 text-gray-700">문의 번호 {login.error.requestId}</p>
       )}
-      <Link href={loginPath(returnTo)} className="text-sm underline">
+      <Link href={loginPath(returnTo)} className="text-body-2 underline">
         다시 로그인하기
       </Link>
     </main>
