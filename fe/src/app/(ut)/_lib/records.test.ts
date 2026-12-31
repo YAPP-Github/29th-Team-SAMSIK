@@ -1,0 +1,50 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { parseParticipant } from "./participant.ts";
+import { readRecords, saveRecord, toCsv } from "./records.ts";
+
+test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", () => {
+  const record = {
+    at: "2027-01-01T00:00:00.000Z",
+    participant: "A01",
+    task: "test2",
+    field: "답변",
+    text: '저도, "블로그"부터\n시작했어요',
+  };
+  assert.equal(
+    toCsv([record]),
+    'at,participant,task,field,text\r\n"2027-01-01T00:00:00.000Z","A01","test2","답변","저도, ""블로그""부터\n시작했어요"',
+  );
+});
+
+test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t) => {
+  const store = new Map<string, string>();
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => store.set(key, value),
+    },
+  });
+  t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("offline")));
+  process.env.NEXT_PUBLIC_UT_SHEET_URL = "https://sheet.invalid";
+  t.after(() => delete process.env.NEXT_PUBLIC_UT_SHEET_URL);
+
+  saveRecord({ participant: "A01", task: "test2", field: "답변", text: "첫 답변" });
+  saveRecord({ participant: "A01", task: "test2", field: "답변", text: "둘째 답변" });
+
+  assert.deepEqual(
+    readRecords().map((record) => record.text),
+    ["첫 답변", "둘째 답변"],
+  );
+});
+
+test("참가자 번호는 소문자와 공백을 섞어 써도 같은 번호가 된다", () => {
+  assert.equal(parseParticipant(" a01 "), "A01");
+});
+
+for (const value of ["", "A1", "01", "A001", "김용가리"]) {
+  test(`형식이 다른 참가자 번호는 받지 않는다: ${JSON.stringify(value)}`, () => {
+    assert.equal(parseParticipant(value), null);
+  });
+}

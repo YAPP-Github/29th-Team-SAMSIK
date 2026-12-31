@@ -1,0 +1,30 @@
+import Image from "next/image";
+import bell from "./icons/bell.svg";
+import chevronLeft from "./icons/chevron-left.svg";
+import close from "./icons/close.svg";
+import copy from "./icons/copy.svg";
+import link from "./icons/link.svg";
+import send from "./icons/send.svg";
+import settings from "./icons/settings.svg";
+
+const ICONS = { bell, chevronLeft, close, copy, link, send, settings };
+
+type IconProps = { name: keyof typeof ICONS };
+
+/** 장식용 아이콘. 색은 Figma에서 내보낸 SVG에 들어 있다 */
+export function Icon({ name }: IconProps) {
+  return <Image src={ICONS[name]} alt="" className="shrink-0" />;
+}
+
+/** 아이콘만 있는 버튼. 보이는 크기는 24px이고 누르는 영역은 40px이다 */
+export function IconButton({
+  name,
+  label,
+  onClick,
+}: IconProps & { label: string; onClick: () => void }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="-m-2 p-2">
+      <Icon name={name} />
+    </button>
+  );
+}
