@@ -50,6 +50,8 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 
 FE 전용 스킬은 `.claude/skills/`에 둔다.
 
+디자인 토큰은 Figma [DS CORE](https://www.figma.com/design/DeGDxmYBtoDw6Rx6xJxaVv)가 기준이다. Figma가 바뀌면 Claude Code에서 "디자인 시스템 동기화해줘"라고 요청한다(`ds-sync` 스킬, Figma 연결 필요).
+
 ## Google Analytics 4
 
 개발·운영 데이터는 동일 계정(SAMSIK)의 서로 다른 GA4 속성으로 수집한다.
