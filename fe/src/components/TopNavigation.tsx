@@ -8,10 +8,10 @@ type TopNavigationProps = {
   trailing?: ReactNode;
 };
 
-/** 뒤로 가기가 있는 화면의 상단바. 홈 상단바는 구성이 달라 홈 화면에 둔다 */
+/** 뒤로 가기가 있는 화면의 상단바. 본문이 길어도 위에 남는다. 홈 상단바는 구성이 달라 홈 화면에 둔다 */
 export function TopNavigation({ title, onBack, trailing }: TopNavigationProps) {
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 bg-background px-5">
+    <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 bg-background px-5">
       <div className="flex w-18 shrink-0">
         <IconButton name="chevronLeft" label="뒤로 가기" onClick={onBack} />
       </div>
