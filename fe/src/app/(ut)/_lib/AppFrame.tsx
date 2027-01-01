@@ -21,10 +21,10 @@ export function AppFrame({ bar, children }: { bar: ReactNode; children: ReactNod
   return (
     <div style={{ height: "var(--visible-height, 100dvh)" }} className="flex flex-col">
       {bar}
-      {/* scroll-pb-24: 입력칸으로 스크롤할 때 아래쪽 버튼에 가려지지 않게 그 높이만큼 띄운다 */}
+      {/* scroll-pb-36: 입력칸으로 스크롤할 때 그 아래 도움말과 '다음' 버튼까지 함께 보이게 띄운다 */}
       <div
         ref={content}
-        className="flex min-h-0 flex-1 scroll-pb-24 flex-col overflow-y-auto overscroll-contain"
+        className="flex min-h-0 flex-1 scroll-pb-36 flex-col overflow-y-auto overscroll-contain"
       >
         {children}
       </div>
@@ -44,10 +44,16 @@ function fitAboveKeyboard() {
     if (!viewport || viewport.scale > 1.01) return;
     root.setProperty("--visible-height", `${viewport.height}px`);
     const pushed = viewport.offsetTop + window.scrollY;
-    if (pushed < 1) return;
-    // 높이를 줄이기 전에 아이폰이 화면을 밀었으면, 민 만큼 본문을 대신 스크롤하고 화면은 되돌린다
-    scrollFocusedBy(pushed);
-    window.scrollTo(0, 0);
+    if (pushed >= 1) {
+      // 높이를 줄이기 전에 아이폰이 화면을 밀었으면, 민 만큼 본문을 대신 스크롤하고 화면은 되돌린다
+      scrollFocusedBy(pushed);
+      window.scrollTo(0, 0);
+    }
+    // 높이가 줄어 가려진 입력칸을 보여준다. 긴 글은 쓰던 줄이 아니라 맨 위로 가 버려서 건드리지 않는다
+    const field = document.activeElement;
+    if (field?.matches("input, textarea") && field.clientHeight < viewport.height / 2) {
+      field.scrollIntoView({ block: "nearest" });
+    }
   }
   function fitWhenSettled() {
     window.clearTimeout(settled);
