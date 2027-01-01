@@ -67,7 +67,7 @@ export function ShareLinkScreen({
         onScroll={({ currentTarget: { scrollLeft, scrollWidth, clientWidth } }) =>
           setPage(Math.round((scrollLeft / (scrollWidth - clientWidth)) * (CARDS.length - 1)))
         }
-        className="flex shrink-0 snap-x snap-mandatory scroll-px-12 scrollbar-none gap-3 overflow-x-auto px-12"
+        className="flex shrink-0 snap-x snap-mandatory scroll-px-16 scrollbar-none gap-3 overflow-x-auto px-16"
       >
         {CARDS.map((card) => (
           <ShareCard key={card.color} profile={profile} {...card} />
@@ -104,9 +104,9 @@ function ShareCard({
 }: { profile: Profile } & (typeof CARDS)[number]) {
   return (
     <section
-      className={`relative flex h-84 w-68 shrink-0 snap-start flex-col justify-between overflow-hidden rounded-r8 p-6 ${background}`}
+      className={`relative flex h-78 w-56 shrink-0 snap-start flex-col justify-between overflow-hidden rounded-r8 p-6 ${background}`}
     >
-      <Image src={character} alt="" className="absolute top-19.75 -left-36 max-w-none" />
+      <Image src={character} alt="" className="absolute top-19.25 -left-36 max-w-none" />
       <Image src={shareWordmark} alt="nugett" className="relative" />
       <div data-clarity-mask="true" className="relative flex flex-col gap-2.5 text-gray-900">
         <Avatar size="M" color={color} />
