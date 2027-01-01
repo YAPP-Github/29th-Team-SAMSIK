@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
+import { setImmediate } from "node:timers/promises";
 import { parseParticipant } from "./participant.ts";
-import { keepDraft, readRecords, saveDrafts, saveRecord, toCsv } from "./records.ts";
+import { keepDraft, readRecords, resendUnsent, saveDrafts, saveRecord, toCsv } from "./records.ts";
 
 function usePhone(t: TestContext) {
   const store = new Map([["ut.participant", "A01"]]);
@@ -53,6 +54,29 @@ test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t
       ["A01", "둘째 답변"],
     ],
   );
+});
+
+test("시트에 보내지 못한 기록만 다시 보낸다", async (t) => {
+  usePhone(t);
+  process.env.NEXT_PUBLIC_UT_SHEET_URL = "https://sheet.invalid";
+  t.after(() => delete process.env.NEXT_PUBLIC_UT_SHEET_URL);
+  let online = true;
+  const arrived: string[] = [];
+  t.mock.method(globalThis, "fetch", async (_url: string, { body }: { body: string }) => {
+    if (!online) throw new Error("offline");
+    arrived.push(JSON.parse(body).text);
+  });
+
+  saveRecord({ task: "test2", field: "답변", text: "도착한 답변" });
+  online = false;
+  saveRecord({ task: "test2", field: "답변", text: "끊긴 답변" });
+  await setImmediate();
+  online = true;
+  resendUnsent();
+  await setImmediate();
+  resendUnsent();
+
+  assert.deepEqual(arrived, ["도착한 답변", "끊긴 답변"]);
 });
 
 test("보내지 않고 떠나도 쓰던 글이 남는다", (t) => {
