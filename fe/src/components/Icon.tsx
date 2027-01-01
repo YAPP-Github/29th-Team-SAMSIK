@@ -1,8 +1,11 @@
 import Image from "next/image";
 import bell from "./icons/bell.svg";
+import checkCircle from "./icons/check-circle.svg";
+import checkWhite from "./icons/check-white.svg";
 import check from "./icons/check.svg";
 import chevronDown from "./icons/chevron-down.svg";
 import chevronLeft from "./icons/chevron-left.svg";
+import closeCircle from "./icons/close-circle.svg";
 import close from "./icons/close.svg";
 import copy from "./icons/copy.svg";
 import image from "./icons/image.svg";
@@ -10,21 +13,26 @@ import link from "./icons/link.svg";
 import lock from "./icons/lock.svg";
 import moreVertical from "./icons/more-vertical.svg";
 import pencil from "./icons/pencil.svg";
+import plus from "./icons/plus.svg";
 import send from "./icons/send.svg";
 import settings from "./icons/settings.svg";
 
 const ICONS = {
   bell,
   check,
+  checkCircle,
+  checkWhite,
   chevronDown,
   chevronLeft,
   close,
+  closeCircle,
   copy,
   image,
   link,
   lock,
   moreVertical,
   pencil,
+  plus,
   send,
   settings,
 };
