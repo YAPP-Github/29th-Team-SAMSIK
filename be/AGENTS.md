@@ -420,6 +420,11 @@ data class MemberListQuery(
 - 병합된 마이그레이션 파일 수정 금지, 새 파일 추가
 - 파일명: `V<번호>__<설명>.sql` (예: `V1__create_member.sql`), 번호는 정수 순증가
   - 두 PR이 같은 번호를 잡으면 나중에 병합하는 PR이 rebase 후 다음 번호로 변경
+- ERD: `be/docs/erd`는 마이그레이션에서 생성, 직접 수정 금지
+  - 마이그레이션을 추가하면 `scripts/generate-erd.sh`(Docker 필요)로 재생성해 같은 PR에서 커밋
+  - `.githooks/pre-push`가 마이그레이션 변경을 push할 때 재생성해 비교, 다르면 push 중단 (Docker가 꺼져 있으면 건너뛰고 CI가 검사)
+  - 충돌은 어느 쪽이든 고른 뒤 재생성
+  - 관계선은 FK 제약에서, 설명은 `COMMENT ON`에서 생성
 - 컬럼 규칙
   - PK: `bigserial`, Entity는 `@GeneratedValue(strategy = GenerationType.IDENTITY)`
   - 시각: `timestamptz`, Entity는 `Instant`
@@ -534,7 +539,7 @@ data class MemberListQuery(
 6. 테스트
    - 운영 경로는 `@IntegrationTest` + `with(user(...))` 또는 `@WithMockUser`
    - 데이터는 고유 값이나 정리 코드로 격리 ("테스트 기준")
-7. `./gradlew generateOpenApi`로 API 명세 재생성 후 커밋
+7. `./gradlew generateOpenApi`로 API 명세, `scripts/generate-erd.sh`로 ERD 재생성 후 커밋
 
 ## 작업을 마치기 전에
 
@@ -542,3 +547,4 @@ data class MemberListQuery(
 - `./gradlew spotlessCheck build` 통과 확인
 - API를 바꿨다면 `./gradlew generateOpenApi`로 명세 재생성
   - 포맷 불일치 시 `./gradlew spotlessApply` 실행
+- 마이그레이션을 바꿨다면 `scripts/generate-erd.sh`로 ERD 재생성

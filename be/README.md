@@ -497,6 +497,7 @@ nginx가 Let's Encrypt 인증서로 443에서 TLS를 종단한다. 저장소 변
 ./gradlew spotlessCheck   # 포맷 확인
 ./gradlew build           # 컴파일 + 테스트 (Docker 필요)
 ./gradlew generateOpenApi # API 명세 재생성 (Docker 필요)
+scripts/generate-erd.sh   # ERD(docs/erd) 재생성 (Docker 필요)
 ```
 
 - 테스트는 Testcontainers로 PostgreSQL 실행, Docker 실행 필수

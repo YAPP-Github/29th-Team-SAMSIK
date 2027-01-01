@@ -1,1 +1,2 @@
 spec/openapi.yaml text eol=lf linguist-generated=true
+docs/erd/** text eol=lf
