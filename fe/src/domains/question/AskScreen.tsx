@@ -20,8 +20,9 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
 
   return (
     <main className="flex w-full flex-1 flex-col">
-      {/* shortcut: top-8은 UT 진행자용 띠의 높이다, 띠를 지우면 top-0으로 바꾼다 */}
-      <div className="sticky top-8 bg-background">
+      {/* shortcut: top-8은 UT 진행자용 띠의 높이다, 띠를 지우면 top-0으로 바꾼다.
+          아이폰에서 키보드가 화면을 밀어 올린 만큼 내려, '완료'가 보이게 한다 */}
+      <div className="sticky top-8 translate-y-(--keyboard-pan) bg-background">
         <TopNavigation
           title="질문 작성"
           onBack={onBack}
