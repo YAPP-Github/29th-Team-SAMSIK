@@ -30,7 +30,7 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
         </div>
         <NameEditor name={name} onChange={onNameChange} />
       </div>
-      <BottomCta>
+      <BottomCta sticky={false}>
         <Button full onClick={onNext}>
           다음
         </Button>
@@ -86,14 +86,11 @@ function NameInput({
     <div className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3">
       <input
         autoFocus
+        enterKeyHint="done"
         aria-label="닉네임"
         value={value}
         onChange={(e) => change(e.target.value)}
         onBlur={onFinish}
-        onKeyDown={(e) => {
-          // 한글을 조합하는 중의 Enter는 글자를 확정하는 키라 끝내지 않는다
-          if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
-        }}
         className="min-w-0 flex-1 text-heading-2 font-semibold text-gray-900 outline-none"
       />
       {value && (
