@@ -117,13 +117,21 @@ export function blockOutsideField(event: SyntheticEvent) {
 function showWriting(field: Field) {
   const area = scrollArea(field.parentElement);
   // 본문보다 큰 칸은 통째로 보여줄 수 없어 쓰는 줄만 맞춘다
-  if (area && field.offsetHeight <= area.clientHeight) field.scrollIntoView({ block: "nearest" });
+  if (area && field.offsetHeight <= area.clientHeight && isCut(field, area))
+    field.scrollIntoView({ block: "nearest" });
   if (!(field instanceof HTMLTextAreaElement)) return;
 
   const { top, bottom } = field.getBoundingClientRect();
   const visibleBottom = Math.min(bottom, area?.getBoundingClientRect().bottom ?? bottom);
   const hidden = top - field.scrollTop + caretBottom(field) - visibleBottom;
   if (hidden > 0) scrollArea(field)?.scrollBy(0, hidden);
+}
+
+/** scrollIntoView는 칸이 다 보여도 여백(scroll-py-6)이 모자라면 움직여서, 정말 잘렸는지 먼저 본다 */
+function isCut(field: Field, area: Element) {
+  const inner = field.getBoundingClientRect();
+  const outer = area.getBoundingClientRect();
+  return inner.top < outer.top || inner.bottom > outer.bottom;
 }
 
 /** 넘쳐서 스크롤할 수 있는 가장 가까운 영역 */
