@@ -9,12 +9,12 @@ export function AnswerSentScreen({ onBack, onGoHome }: AnswerSentScreenProps) {
   return (
     <main className="flex w-full flex-1 flex-col">
       <TopNavigation onBack={onBack} />
-      <div className="flex flex-col items-center px-5 pt-20 text-center">
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 px-5 pb-20 text-center">
         <span className="flex size-13 items-center justify-center rounded-full bg-gray-200">
           <Icon name="check" />
         </span>
-        <h1 className="pt-5 text-heading-1 font-semibold text-gray-900">답변을 보냈어요</h1>
-        <p className="pt-2 text-body-2 font-medium text-gray-800">질문한 분에게 알림을 보냈어요</p>
+        <h1 className="text-heading-1 font-semibold text-gray-900">답변을 보냈어요</h1>
+        <p className="text-body-2 font-medium text-gray-800">질문한 분에게 알림을 보냈어요.</p>
       </div>
       <BottomCta>
         <Button variant="outline" full onClick={onGoHome}>
