@@ -110,10 +110,14 @@ export function blockOutsideField(event: SyntheticEvent) {
   if (!isField(event.target)) event.preventDefault();
 }
 
-/** 키보드가 떠 있으면 아이폰은 스크롤할 것이 없는 곳을 끌 때 페이지를 끈다(WebKit 버그 243452) */
+/**
+ * 넘치지 않는 본문을 끌면 아이폰은 문서를 끈다(WebKit 버그 243452). 평소에는 globals.css의 html 규칙이 막지만,
+ * 키보드가 떠 있으면 문서에 실제로 스크롤할 거리가 생겨서 끌기 자체를 막는다
+ */
 function blockPageDrag(event: TouchEvent) {
   const field = document.activeElement;
-  if (!isField(field) || scrollArea(event.target as Element)) return;
+  // 두 손가락 확대는 막지 않는다
+  if (!isField(field) || event.touches.length > 1 || scrollArea(event.target as Element)) return;
   // 선택한 글의 손잡이는 끌 수 있게 둔다
   if (field.selectionStart === field.selectionEnd) event.preventDefault();
 }
@@ -134,9 +138,12 @@ function showWriting(field: Field) {
 /** 넘쳐서 스크롤할 수 있는 가장 가까운 영역 */
 function scrollArea(from: Element | null) {
   let area = from;
-  while (area && area.scrollHeight <= area.clientHeight + 1) area = area.parentElement;
+  while (area && !canScroll(area)) area = area.parentElement;
   return area;
 }
+
+const canScroll = (el: Element) =>
+  el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY);
 
 /** 커서 위치를 알려주는 API가 없어, 커서까지의 글만 넣은 복사본의 높이로 잰다 */
 function caretBottom(field: HTMLTextAreaElement) {
