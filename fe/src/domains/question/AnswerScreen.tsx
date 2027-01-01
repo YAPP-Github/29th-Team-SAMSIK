@@ -39,15 +39,19 @@ export function AnswerScreen({
 
   return (
     <main className="flex w-full flex-1 flex-col">
-      <TopNavigation
-        title="답변 작성"
-        onBack={onBack}
-        trailing={
-          <TopNavigationAction disabled={!answer.trim()} onClick={onSend}>
-            완료
-          </TopNavigationAction>
-        }
-      />
+      {/* shortcut: top-8은 UT 진행자용 띠의 높이다, 띠를 지우면 top-0으로 바꾼다.
+          아이폰에서 키보드가 화면을 밀어 올린 만큼 내려, '완료'가 보이게 한다 */}
+      <div className="sticky top-8 z-10 translate-y-(--keyboard-pan)">
+        <TopNavigation
+          title="답변 작성"
+          onBack={onBack}
+          trailing={
+            <TopNavigationAction disabled={!answer.trim()} onClick={onSend}>
+              완료
+            </TopNavigationAction>
+          }
+        />
+      </div>
       <div className="px-5 pt-3">
         <div className="relative flex max-h-48 flex-col overflow-hidden rounded-r5 bg-gray-100 text-body-2 text-gray-900">
           <button
