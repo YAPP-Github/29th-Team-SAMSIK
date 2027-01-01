@@ -43,6 +43,9 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
   );
 }
 
+/** autoFocus로 포커스하면 아이폰이 화면을 통째로 밀어 올린다 */
+const focusInPlace = (input: HTMLInputElement | null) => input?.focus({ preventScroll: true });
+
 /** 누르면 입력칸으로 바뀐다 */
 function NameEditor({ name, onChange }: { name: string; onChange: (name: string) => void }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -89,7 +92,7 @@ function NameInput({
   return (
     <div className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3">
       <input
-        autoFocus
+        ref={focusInPlace}
         enterKeyHint="done"
         aria-label="닉네임"
         value={value}
