@@ -11,6 +11,8 @@ type TextFieldProps = {
   helper?: string;
   placeholder?: string;
   multiline?: boolean;
+  /** 키보드 Enter 키의 모양과 역할. next: 다음 칸, done: 키보드 닫기 */
+  enterKeyHint?: "next" | "done";
 };
 
 export function TextField({
@@ -22,6 +24,7 @@ export function TextField({
   helper,
   placeholder,
   multiline = false,
+  enterKeyHint,
 }: TextFieldProps) {
   const id = useId();
   const hasError = error !== undefined;
@@ -32,6 +35,7 @@ export function TextField({
     value,
     maxLength,
     placeholder,
+    enterKeyHint,
     "aria-invalid": hasError,
     "aria-describedby": message ? `${id}-message` : undefined,
     className: `w-full rounded-r5 border bg-gray-100 px-4 py-2.75 text-body-1 font-normal text-gray-900 outline-none placeholder:text-gray-600 ${multiline ? "h-24 resize-none" : ""} ${borderColor}`,
