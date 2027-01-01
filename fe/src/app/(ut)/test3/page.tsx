@@ -1,4 +1,28 @@
-// shortcut: 틀만 확인하는 빈 화면, 화면을 만들면 바꾼다
+"use client";
+
+import { useState } from "react";
+import { AnswerScreen } from "@/domains/question/AnswerScreen";
+import { LINK_NAME, QUESTIONS } from "../_lib/questions";
+import { keepDraft } from "../_lib/records";
+import { useUtToast } from "../_lib/UtToast";
+
+/** 답변하고 싶지 않은 질문을 지우는 태스크. 삭제 말고는 모두 미스클릭이다 */
 export default function Test3Page() {
-  return <main className="flex flex-1 items-center justify-center">test3 준비 중</main>;
+  const { misclick, endOfTask } = useUtToast();
+  const [answer, setAnswer] = useState("");
+
+  return (
+    <AnswerScreen
+      linkName={LINK_NAME}
+      question={QUESTIONS[0]}
+      answer={answer}
+      onAnswerChange={(text) => {
+        setAnswer(text);
+        keepDraft({ task: "test3", field: "답변", text });
+      }}
+      onBack={() => misclick("뒤로 가기")}
+      onSend={() => misclick("답변 보내기")}
+      onDelete={endOfTask}
+    />
+  );
 }
