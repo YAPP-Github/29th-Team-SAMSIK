@@ -1,4 +1,31 @@
-// shortcut: 틀만 확인하는 빈 화면, 화면을 만들면 바꾼다
+"use client";
+
+import { useRouter } from "next/navigation";
+import { LinkBanner } from "@/domains/link/LinkBanner";
+import { HomeScreen } from "@/domains/question/HomeScreen";
+import { LINK_NAME, QUESTIONS } from "../_lib/questions";
+import { useUtToast } from "../_lib/useUtToast";
+
 export default function Test5Page() {
-  return <main className="flex flex-1 items-center justify-center">test5 준비 중</main>;
+  const router = useRouter();
+  const { misclick } = useUtToast();
+
+  return (
+    <HomeScreen
+      banner={
+        <LinkBanner
+          name={LINK_NAME}
+          address="nugett/my-profile"
+          onCopy={() => misclick("링크 복사")}
+        />
+      }
+      questions={QUESTIONS}
+      filter="미답변"
+      onFilterChange={misclick}
+      onSelectQuestion={(question) => misclick(`질문 · ${question.title}`)}
+      onManageLinks={() => router.push("/test5/links")}
+      onOpenNotifications={() => misclick("알림")}
+      onSelectTab={misclick}
+    />
+  );
 }
