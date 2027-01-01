@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode, type SyntheticEvent } from "react";
 
 /**
  * 앱 화면의 틀. 페이지는 스크롤하지 않고 본문 영역만 스크롤해, 상단바와 아래쪽 버튼이 늘 제자리에 있다.
@@ -19,17 +19,28 @@ export function AppFrame({ bar, children }: { bar: ReactNode; children: ReactNod
   }, [pathname]);
 
   return (
-    <div style={{ height: "var(--visible-height, 100dvh)" }} className="flex flex-col">
+    // 웹 페이지처럼 끌리거나 선택되지 않게 한다. touch-none이어도 안쪽 스크롤 영역은 그대로 움직인다
+    <div
+      onContextMenu={blockOutsideField}
+      onDragStart={blockOutsideField}
+      style={{ height: "var(--visible-height, 100dvh)", WebkitTouchCallout: "none" }}
+      className="flex touch-none flex-col select-none [&_input]:select-text [&_textarea]:select-text"
+    >
       {bar}
       {/* scroll-pb-36: 입력칸으로 스크롤할 때 그 아래 도움말과 '다음' 버튼까지 함께 보이게 띄운다 */}
       <div
         ref={content}
-        className="flex min-h-0 flex-1 scroll-pb-36 flex-col overflow-y-auto overscroll-contain"
+        className="flex min-h-0 flex-1 scroll-pb-36 flex-col overflow-y-auto overscroll-none"
       >
         {children}
       </div>
     </div>
   );
+}
+
+/** 길게 눌렀을 때의 이미지·링크 메뉴와 끌기를 막는다. 입력칸에서는 붙여넣기를 쓸 수 있게 둔다 */
+function blockOutsideField(event: SyntheticEvent) {
+  if (!(event.target as Element).matches("input, textarea")) event.preventDefault();
 }
 
 /** 사파리에는 키보드를 뺀 높이를 쓰는 CSS가 없어, 키보드가 뜨고 닫힐 때 틀의 높이를 맞춘다 */
