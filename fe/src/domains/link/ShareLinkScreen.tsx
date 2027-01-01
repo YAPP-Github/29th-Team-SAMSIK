@@ -77,7 +77,7 @@ export function ShareLinkScreen({
         {CARDS.map(({ color }, index) => (
           <span
             key={color}
-            className={`h-1.5 rounded-full ${index === page ? "w-3.5 bg-gray-1000" : "w-1.5 bg-gray-500"}`}
+            className={`h-1.5 rounded-full transition-all duration-200 motion-reduce:transition-none ${index === page ? "w-3.5 bg-gray-1000" : "w-1.5 bg-gray-500"}`}
           />
         ))}
       </div>
