@@ -1,67 +1,97 @@
 /**
  * 키보드가 떠 있을 때의 동작을 모은 곳. 화면은 enterKeyHint로 Enter 키의 역할만 정한다.
- * 뜰 때: 높이를 한 번 맞추고 쓰는 칸을 보여준다 / 칸을 옮길 때: Enter / 닫을 때: 마지막 칸의 Enter나 빈 곳 누르기
+ * 누를 때: 아이폰이 페이지를 밀지 않게 포커스한다 / 뜰 때: 틀을 키보드 위로 줄이고 쓰는 줄을 보여준다
+ * 칸을 옮길 때: Enter / 닫을 때: 마지막 칸의 Enter나 빈 곳 누르기
  */
 import type { FocusEvent, KeyboardEvent, MouseEvent, SyntheticEvent } from "react";
 
 const FIELD = "input:not([type=checkbox]), textarea";
 
-const fieldsIn = (content: HTMLElement) => [...content.querySelectorAll<HTMLElement>(FIELD)];
-const isField = (target: EventTarget | null): target is HTMLElement =>
+type Field = HTMLInputElement | HTMLTextAreaElement;
+const isField = (target: unknown): target is Field =>
   target instanceof HTMLElement && target.matches(FIELD);
 
-/** 사파리에는 키보드를 뺀 높이를 쓰는 CSS가 없어, 키보드가 뜨고 닫힐 때 틀의 높이를 맞춘다 */
-export function fitAboveKeyboard(content: HTMLElement) {
+/** 키보드가 없을 때의 높이 */
+let closedHeight = 0;
+const setHeight = (height: number) =>
+  document.documentElement.style.setProperty("--visible-height", `${height}px`);
+
+/** iOS 27.3 전의 사파리에는 키보드를 뺀 높이를 쓰는 CSS가 없어, 쓰는 동안 틀의 높이를 직접 맞춘다 */
+export function trackKeyboard() {
   const viewport = window.visualViewport;
   if (!viewport) return;
-  const root = document.documentElement.style;
-  let settled: number | undefined;
+  closedHeight = viewport.height;
 
-  function fit() {
-    // 손가락으로 확대했을 때도 높이가 바뀌므로, 그때는 맞추지 않는다
-    if (!viewport || viewport.scale > 1.01) return;
-    root.setProperty("--visible-height", `${viewport.height}px`);
-
-    // 높이를 줄이기 전에 아이폰이 화면을 밀었으면 되돌린다
-    const pushed = viewport.offsetTop + window.scrollY;
-    if (pushed >= 1) window.scrollTo(0, 0);
-
-    const field = document.activeElement;
-    if (!isField(field)) return;
-    if (isLong(field, content)) scrollNearest(field, pushed);
-    else showField(field, content);
-  }
-  function fitWhenSettled() {
-    window.clearTimeout(settled);
-    settled = window.setTimeout(fit, 100);
-  }
-
-  fit();
+  // 누르기와 Enter는 밀리지 않는다. 길게 눌러 포커스할 때처럼 막을 수 없는 경우에만 되돌린다
+  const undoPush = () => {
+    if (viewport.scale <= 1.01) window.scrollTo(0, 0);
+  };
   viewport.addEventListener("resize", fit);
-  viewport.addEventListener("scroll", fitWhenSettled);
+  viewport.addEventListener("scroll", undoPush);
+  // React의 onTouchMove로는 끌기를 막을 수 없다
+  document.addEventListener("touchmove", blockPageDrag, { passive: false });
   return () => {
-    window.clearTimeout(settled);
     viewport.removeEventListener("resize", fit);
-    viewport.removeEventListener("scroll", fitWhenSettled);
-    root.removeProperty("--visible-height");
+    viewport.removeEventListener("scroll", undoPush);
+    document.removeEventListener("touchmove", blockPageDrag);
+    document.documentElement.style.removeProperty("--visible-height");
   };
 }
 
-/** 키보드가 떠 있는 채 다른 칸으로 옮겼을 때 */
-export function showFocused(event: FocusEvent<HTMLElement>) {
-  const { target, currentTarget: content } = event;
-  if (isField(target) && !isLong(target, content)) showField(target, content);
+function fit() {
+  const viewport = window.visualViewport;
+  // 손가락으로 확대했을 때도 높이가 바뀌므로, 그때는 맞추지 않는다
+  if (!viewport || viewport.scale > 1.01) return;
+  const field = document.activeElement;
+  if (isField(field)) {
+    setHeight(viewport.height);
+    showWriting(field);
+  } else {
+    closedHeight = viewport.height;
+    document.documentElement.style.removeProperty("--visible-height");
+  }
+}
+
+/**
+ * 아이폰은 칸을 누르면 이미 보이는 칸도 가운데에 오도록 페이지를 통째로 민다. preventScroll로 포커스하면 밀지 않는다.
+ * 한 번 누르는 동안 브라우저도 포커스하는데 iOS 26까지는 처음 것, 27부터는 마지막 것을 따라서 앞뒤로 모두 부른다.
+ */
+const focusInPlace = (field: Field) => field.focus({ preventScroll: true });
+
+/** mousedown과 click에 모두 쓴다. 기본 동작은 그대로 두어 누른 곳에 커서가 놓인다 */
+export function focusTapped(event: MouseEvent) {
+  const target = event.target as Element;
+  const field = target.closest("label")?.control ?? target;
+  if (!isField(field)) return;
+  // 이름표는 click이 끝난 뒤 브라우저가 다시 포커스해서, 그 동작을 대신한다
+  if (field !== target) event.preventDefault();
+  focusInPlace(field);
+}
+
+export function handleFocus({ target }: FocusEvent) {
+  if (!isField(target)) return;
+  focusInPlace(target);
+  // autoFocus는 이 이벤트가 끝난 뒤에 브라우저가 포커스 방식을 기록한다
+  queueMicrotask(() => {
+    if (document.activeElement === target) focusInPlace(target);
+  });
+  fit();
+}
+
+/** 아이폰은 키보드가 다 내려간 뒤에야 높이를 알려준다. 기다리면 화면이 늦게 튀어서 먼저 되돌린다 */
+export function handleBlur({ relatedTarget }: FocusEvent) {
+  if (!isField(relatedTarget)) setHeight(closedHeight);
 }
 
 /** Enter: enterKeyHint가 next면 다음 칸으로 가고, done이면 키보드를 닫는다 */
 export function moveByEnter(event: KeyboardEvent<HTMLElement>) {
-  const { target, currentTarget: content, nativeEvent } = event;
+  const { target, currentTarget, nativeEvent } = event;
   // 한글을 조합하는 중의 Enter는 글자를 확정하는 키다. 사파리는 이때 isComposing 대신 keyCode 229를 준다
   if (event.key !== "Enter" || nativeEvent.isComposing || event.keyCode === 229) return;
   if (!isField(target)) return;
   if (target.enterKeyHint === "next") {
     event.preventDefault();
-    const fields = fieldsIn(content);
+    const fields = [...currentTarget.querySelectorAll<Field>(FIELD)];
     fields[fields.indexOf(target) + 1]?.focus();
   } else if (target.enterKeyHint === "done") {
     event.preventDefault();
@@ -80,19 +110,41 @@ export function blockOutsideField(event: SyntheticEvent) {
   if (!isField(event.target)) event.preventDefault();
 }
 
-/** 화면 절반이 넘는 글쓰기 칸. 칸 전체가 아니라 쓰는 줄이 보여야 해서 따로 다룬다 */
-const isLong = (field: HTMLElement, content: HTMLElement) =>
-  field.clientHeight > content.clientHeight / 2;
-
-/** 가려졌을 때만 스크롤한다. 마지막 칸이면 바로 아래의 버튼까지 보여준다 */
-function showField(field: HTMLElement, content: HTMLElement) {
-  if (fieldsIn(content).at(-1) === field) content.scrollTo(0, content.scrollHeight);
-  field.scrollIntoView({ block: "nearest" });
+/** 키보드가 떠 있으면 아이폰은 스크롤할 것이 없는 곳을 끌 때 페이지를 끈다(WebKit 버그 243452) */
+function blockPageDrag(event: TouchEvent) {
+  const field = document.activeElement;
+  if (!isField(field) || scrollArea(event.target as Element)) return;
+  // 선택한 글의 손잡이는 끌 수 있게 둔다
+  if (field.selectionStart === field.selectionEnd) event.preventDefault();
 }
 
-/** 아이폰이 쓰는 줄을 보여주려고 민 만큼 본문을 대신 스크롤한다 */
-function scrollNearest(field: HTMLElement, distance: number) {
-  let area: Element | null = field;
+/** 쓰는 줄이 보이게 본문이나 입력칸 안을 스크롤한다. 이미 보이면 움직이지 않는다 */
+function showWriting(field: Field) {
+  const area = scrollArea(field.parentElement);
+  // 본문보다 큰 칸은 통째로 보여줄 수 없어 쓰는 줄만 맞춘다
+  if (area && field.offsetHeight <= area.clientHeight) field.scrollIntoView({ block: "nearest" });
+  if (!(field instanceof HTMLTextAreaElement)) return;
+
+  const { top, bottom } = field.getBoundingClientRect();
+  const visibleBottom = Math.min(bottom, area?.getBoundingClientRect().bottom ?? bottom);
+  const hidden = top - field.scrollTop + caretBottom(field) - visibleBottom;
+  if (hidden > 0) scrollArea(field)?.scrollBy(0, hidden);
+}
+
+/** 넘쳐서 스크롤할 수 있는 가장 가까운 영역 */
+function scrollArea(from: Element | null) {
+  let area = from;
   while (area && area.scrollHeight <= area.clientHeight + 1) area = area.parentElement;
-  area?.scrollBy(0, distance);
+  return area;
+}
+
+/** 커서 위치를 알려주는 API가 없어, 커서까지의 글만 넣은 복사본의 높이로 잰다 */
+function caretBottom(field: HTMLTextAreaElement) {
+  const copy = field.cloneNode() as HTMLTextAreaElement;
+  copy.value = field.value.slice(0, field.selectionEnd);
+  copy.style.cssText = `position:absolute;visibility:hidden;height:0;min-height:0;width:${field.offsetWidth}px`;
+  field.after(copy);
+  const height = copy.scrollHeight;
+  copy.remove();
+  return height;
 }
