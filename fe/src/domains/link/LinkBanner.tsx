@@ -7,7 +7,7 @@ type LinkBannerProps = { name: string; address: string; onCopy: () => void };
 /** 홈 맨 위에서 내 링크 하나를 보여주고 복사하게 한다 */
 export function LinkBanner({ name, address, onCopy }: LinkBannerProps) {
   return (
-    <section className="relative overflow-hidden rounded-r4 bg-yellow-100 px-4 pt-4 pb-3">
+    <section className="relative overflow-hidden rounded-r5 bg-yellow-100 px-4 pt-4 pb-3">
       <Image
         src={character}
         alt=""
