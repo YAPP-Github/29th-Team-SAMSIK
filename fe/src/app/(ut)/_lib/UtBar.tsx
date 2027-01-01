@@ -25,15 +25,23 @@ export function UtBar() {
   }, [participant, task, pathname]);
 
   useEffect(() => {
+    // 다른 앱으로 간 사이에 휴대폰이 탭을 닫으면 pagehide가 오지 않아서, 가려질 때도 남긴다
+    const saveWhenHidden = () => {
+      if (document.visibilityState === "hidden") saveDrafts();
+    };
     window.addEventListener("pagehide", saveDrafts);
-    return () => window.removeEventListener("pagehide", saveDrafts);
+    document.addEventListener("visibilitychange", saveWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", saveDrafts);
+      document.removeEventListener("visibilitychange", saveWhenHidden);
+    };
   }, []);
 
   if (!task) return null;
   return (
     <nav
       aria-label="진행자용"
-      className="flex h-8 shrink-0 items-center justify-between bg-gray-300 px-3 text-caption-1 font-normal text-gray-800"
+      className="flex h-6 shrink-0 items-center justify-between bg-gray-300 px-3 text-caption-1 font-normal text-gray-800"
     >
       <TaskLink task={task - 1} label="이전 태스크" />
       <a href="/test">

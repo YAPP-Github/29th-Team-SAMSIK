@@ -1,6 +1,6 @@
 import { usePathname } from "next/navigation";
 import { useToast } from "@/components/Toast";
-import { saveRecord } from "./records";
+import { saveDone, saveRecord } from "./records";
 
 /** UT에서 쓰는 안내 문구와 미스클릭 기록 */
 export function useUtToast() {
@@ -14,6 +14,9 @@ export function useUtToast() {
       showToast("지금은 사용할 수 없어요");
     },
     /** 태스크의 마지막 버튼을 눌렀을 때 */
-    endOfTask: () => showToast("여기까지예요. 진행자에게 알려주세요"),
+    endOfTask: () => {
+      saveDone(task);
+      showToast("여기까지예요. 진행자에게 알려주세요");
+    },
   };
 }

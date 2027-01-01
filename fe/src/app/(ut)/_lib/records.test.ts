@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { parseParticipant } from "./participant.ts";
-import { keepDraft, readRecords, saveDrafts, saveRecord, toCsv } from "./records.ts";
+import { keepDraft, readRecords, saveDone, saveDrafts, saveRecord, toCsv } from "./records.ts";
 
 function usePhone(t: TestContext) {
   const store = new Map([["ut.participant", "A01"]]);
@@ -29,6 +29,13 @@ test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", (
     'at,participant,task,field,text\r\n"2027-01-01T00:00:00.000Z","A01","test2","답변","저도, ""블로그""부터\n시작했어요"',
   );
 });
+
+for (const text of ["- 블로그부터", "=1+1", "+1", "@너겟"]) {
+  test(`엑셀이 수식으로 읽을 답변은 글로 남는다: ${text}`, () => {
+    const csv = toCsv([{ at: "", participant: "A01", task: "test2", field: "답변", text }]);
+    assert.ok(csv.endsWith(`"'${text}"`));
+  });
+}
 
 test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t) => {
   usePhone(t);
@@ -87,3 +94,28 @@ for (const value of ["", "A1", "01", "A001", "김용가리"]) {
     assert.equal(parseParticipant(value), null);
   });
 }
+
+test("끝낸 태스크는 여러 번 눌러도 완료가 한 번만 남는다", (t) => {
+  usePhone(t);
+  saveDone("test3");
+  saveDone("test3");
+  saveDone("test5");
+  assert.deepEqual(
+    readRecords().map(({ task, field, text }) => [task, field, text]),
+    [
+      ["test3", "완료", "예"],
+      ["test5", "완료", "예"],
+    ],
+  );
+});
+
+test("같은 휴대폰을 이어 쓴 다음 참가자의 완료도 남는다", (t) => {
+  usePhone(t);
+  saveDone("test3");
+  localStorage.setItem("ut.participant", "B01");
+  saveDone("test3");
+  assert.deepEqual(
+    readRecords().map(({ participant }) => participant),
+    ["A01", "B01"],
+  );
+});

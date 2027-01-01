@@ -13,6 +13,8 @@ export const isField = (target: unknown): target is Field =>
 
 /** 키보드가 없을 때의 높이 */
 let closedHeight = 0;
+/** closedHeight를 잰 화면의 너비 */
+let closedWidth = 0;
 function setHeight(height: number) {
   const root = document.documentElement;
   root.style.setProperty("--visible-height", `${height}px`);
@@ -31,6 +33,7 @@ export function trackKeyboard() {
   const viewport = window.visualViewport;
   if (!viewport) return;
   closedHeight = viewport.height;
+  closedWidth = viewport.width;
 
   // 누르기와 Enter는 밀리지 않는다. 길게 눌러 포커스할 때처럼 막을 수 없는 경우에만 되돌린다
   const undoPush = () => {
@@ -49,6 +52,11 @@ function fit() {
   const viewport = window.visualViewport;
   // 손가락으로 확대했을 때도 높이가 바뀌므로, 그때는 맞추지 않는다
   if (!viewport || viewport.scale > 1.01) return;
+  // 쓰는 중에 화면을 돌리면 전에 잰 높이는 맞지 않는다
+  if (viewport.width !== closedWidth) {
+    closedWidth = viewport.width;
+    closedHeight = viewport.height;
+  }
   const field = document.activeElement;
   if (isField(field)) {
     setHeight(viewport.height);
@@ -117,13 +125,21 @@ export function blockOutsideField(event: SyntheticEvent) {
 function showWriting(field: Field) {
   const area = scrollArea(field.parentElement);
   // 본문보다 큰 칸은 통째로 보여줄 수 없어 쓰는 줄만 맞춘다
-  if (area && field.offsetHeight <= area.clientHeight) field.scrollIntoView({ block: "nearest" });
+  if (area && field.offsetHeight <= area.clientHeight && isCut(field, area))
+    field.scrollIntoView({ block: "nearest" });
   if (!(field instanceof HTMLTextAreaElement)) return;
 
   const { top, bottom } = field.getBoundingClientRect();
   const visibleBottom = Math.min(bottom, area?.getBoundingClientRect().bottom ?? bottom);
   const hidden = top - field.scrollTop + caretBottom(field) - visibleBottom;
   if (hidden > 0) scrollArea(field)?.scrollBy(0, hidden);
+}
+
+/** scrollIntoView는 칸이 다 보여도 여백(scroll-py-3)이 모자라면 움직여서, 정말 잘렸는지 먼저 본다 */
+function isCut(field: Field, area: Element) {
+  const inner = field.getBoundingClientRect();
+  const outer = area.getBoundingClientRect();
+  return inner.top < outer.top || inner.bottom > outer.bottom;
 }
 
 /** 넘쳐서 스크롤할 수 있는 가장 가까운 영역 */
