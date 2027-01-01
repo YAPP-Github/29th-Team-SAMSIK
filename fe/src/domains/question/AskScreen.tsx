@@ -70,8 +70,9 @@ type GrowingTextareaProps = {
 /** 남은 높이를 똑같이 나눠 갖다가, 글이 길어지면 글만큼 늘어난다 */
 function GrowingTextarea({ label, placeholder, value, onChange }: GrowingTextareaProps) {
   return (
-    // textarea는 flex에서 글보다 작게 줄어들 수 있어, 줄어들지 않는 div로 감싼다
-    <div className="flex flex-1 flex-col">
+    // textarea는 flex에서 글보다 작게 줄어들 수 있어, 줄어들지 않는 div로 감싼다.
+    // flex-1은 부모 높이가 정해지지 않으면 글 길이부터 재므로, 0에서 시작하게 한다
+    <div className="flex grow basis-0 flex-col">
       <textarea
         aria-label={label}
         placeholder={placeholder}
