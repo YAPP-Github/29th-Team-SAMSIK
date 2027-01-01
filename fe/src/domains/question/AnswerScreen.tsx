@@ -6,7 +6,7 @@ import { TopNavigation, TopNavigationAction } from "@/components/TopNavigation";
 
 type Question = {
   title: string;
-  body?: string;
+  body: string;
   /** 질문자가 답변자에게만 보여주는 상황 설명 */
   situation?: string;
 };
@@ -84,14 +84,12 @@ export function AnswerScreen({
 }
 
 function QuestionContent({ question: { body, situation } }: { question: Question }) {
-  if (!body && !situation) return null;
   return (
     <>
       <div className="-mt-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-4 pb-7 font-normal">
-        {body && <p>{body}</p>}
-        {body && situation && <hr className="border-gray-300" />}
+        <p>{body}</p>
         {situation && (
-          <div className="flex flex-col gap-1">
+          <div className="flex flex-col gap-1 border-t border-gray-300 pt-2">
             <p className="flex items-center gap-2 font-medium text-gray-700">
               <Icon name="lock" />
               나에게만 보여요
