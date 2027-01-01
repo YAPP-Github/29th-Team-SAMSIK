@@ -16,7 +16,7 @@ export function Screen({ top, bottom, children }: ScreenProps) {
   return (
     <main className="flex min-h-0 w-full flex-1 flex-col">
       {top}
-      {/* scroll-py-3: 입력칸을 스크롤해서 보여줄 때 이름표와 도움말도 함께 보이게 한다 */}
+      {/* scroll-py-3: 스크롤해서 보여준 입력칸이 끝에 딱 붙지 않게 한다. 사파리는 이 여백만큼 더 움직여서 작게 둔다 */}
       <div className="flex min-h-0 flex-1 scroll-py-3 flex-col overflow-y-auto overscroll-none">
         {children}
       </div>
