@@ -15,7 +15,7 @@ import java.time.Instant
 
 /** 회원과 연결된 소셜 계정. 공급자 계정 하나는 회원 하나에만 연결된다. */
 @Entity
-class MemberSocialAccount(
+class MemberSocialAccount protected constructor(
     member: Member,
     provider: AuthProvider,
     providerUserId: String,
@@ -50,4 +50,13 @@ class MemberSocialAccount(
         this === other || (other is MemberSocialAccount && id != null && id == other.id)
 
     override fun hashCode(): Int = MemberSocialAccount::class.java.hashCode()
+
+    companion object {
+        fun link(
+            member: Member,
+            provider: AuthProvider,
+            providerUserId: String,
+            now: Instant,
+        ) = MemberSocialAccount(member, provider, providerUserId, now)
+    }
 }

@@ -4,7 +4,7 @@
 
 | Name | Columns | Comment | Type |
 | ---- | ------- | ------- | ---- |
-| [public.member](public.member.md) | 12 | 회원 | BASE TABLE |
+| [public.member](public.member.md) | 13 | 회원 | BASE TABLE |
 | [public.member_social_account](public.member_social_account.md) | 5 | 회원 소셜 계정 | BASE TABLE |
 | [public.member_terms_agreement](public.member_terms_agreement.md) | 5 | 회원 약관 동의 | BASE TABLE |
 | [public.member_login_history](public.member_login_history.md) | 6 | 회원 로그인 이력 | BASE TABLE |
@@ -31,6 +31,7 @@ erDiagram
   timestamp_with_time_zone anonymized_at
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  bigint version
 }
 "public.member_social_account" {
   bigint member_social_account_id

@@ -15,7 +15,7 @@ import java.time.Instant
 
 /** 로그인 성공 이력. 토큰 재발급은 쌓지 않는다. */
 @Entity
-class MemberLoginHistory(
+class MemberLoginHistory protected constructor(
     member: Member,
     provider: AuthProvider,
     ipAddress: String?,
@@ -54,7 +54,15 @@ class MemberLoginHistory(
 
     override fun hashCode(): Int = MemberLoginHistory::class.java.hashCode()
 
-    private companion object {
-        const val USER_AGENT_MAX_LENGTH = 512
+    companion object {
+        private const val USER_AGENT_MAX_LENGTH = 512
+
+        fun record(
+            member: Member,
+            provider: AuthProvider,
+            ipAddress: String?,
+            userAgent: String?,
+            now: Instant,
+        ) = MemberLoginHistory(member, provider, ipAddress, userAgent, now)
     }
 }

@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
+import org.springframework.dao.OptimisticLockingFailureException
 import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.transaction.annotation.Transactional
 import java.time.Instant
@@ -116,7 +117,13 @@ class MemberRepositoryTest(
     fun `User-Agent가 길어도 로그인 이력이 저장된다`() {
         val history =
             loginHistoryRepository.saveAndFlush(
-                MemberLoginHistory(signUp(), AuthProvider.KAKAO, "::1", "a".repeat(2000), now),
+                MemberLoginHistory.record(
+                    signUp(),
+                    AuthProvider.KAKAO,
+                    "::1",
+                    "a".repeat(2000),
+                    now,
+                ),
             )
 
         assertEquals(512, history.userAgent?.length)
@@ -136,10 +143,24 @@ class MemberRepositoryTest(
         assertTrue(member.updatedAt > updatedAt)
     }
 
+    @Test
+    fun `프로필을 만드는 사이에 탈퇴하면 탈퇴를 덮어쓰지 않는다`() {
+        val stale = signUp()
+        memberRepository.flush()
+        entityManager.clear()
+        memberRepository.findById(assertNotNull(stale.id)).get().withdraw(now)
+        memberRepository.flush()
+        entityManager.clear()
+
+        stale.completeProfile(unique())
+
+        assertThrows<OptimisticLockingFailureException> { memberRepository.saveAndFlush(stale) }
+    }
+
     private fun signUp(kakaoId: String = unique()): Member {
         val member = memberRepository.save(Member.signUp())
         socialAccountRepository.save(
-            MemberSocialAccount(member, AuthProvider.KAKAO, kakaoId, now),
+            MemberSocialAccount.link(member, AuthProvider.KAKAO, kakaoId, now),
         )
         return member
     }
@@ -148,7 +169,7 @@ class MemberRepositoryTest(
         member: Member,
         version: String,
     ) = termsAgreementRepository.save(
-        MemberTermsAgreement(member, TermsType.SERVICE, version, now),
+        MemberTermsAgreement.agree(member, TermsType.SERVICE, version, now),
     )
 
     private fun Member.completeProfile(memberLinkId: String) =

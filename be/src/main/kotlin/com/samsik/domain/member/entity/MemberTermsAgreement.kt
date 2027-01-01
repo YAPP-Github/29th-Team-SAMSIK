@@ -14,7 +14,7 @@ import java.time.Instant
 
 /** 약관 동의 이력. 약관이 바뀌면 새 버전으로 한 줄을 더 쌓는다. */
 @Entity
-class MemberTermsAgreement(
+class MemberTermsAgreement protected constructor(
     member: Member,
     termsType: TermsType,
     termsVersion: String,
@@ -48,4 +48,13 @@ class MemberTermsAgreement(
         this === other || (other is MemberTermsAgreement && id != null && id == other.id)
 
     override fun hashCode(): Int = MemberTermsAgreement::class.java.hashCode()
+
+    companion object {
+        fun agree(
+            member: Member,
+            termsType: TermsType,
+            termsVersion: String,
+            now: Instant,
+        ) = MemberTermsAgreement(member, termsType, termsVersion, now)
+    }
 }

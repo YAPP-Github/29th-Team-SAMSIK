@@ -11,6 +11,7 @@ CREATE TABLE member (
     anonymized_at        timestamptz,
     created_at           timestamptz NOT NULL,
     updated_at           timestamptz NOT NULL,
+    version              bigint      NOT NULL,
     CONSTRAINT ck_member_nickname_not_blank CHECK (btrim(nickname) <> ''),
     CONSTRAINT uq_member_link_id UNIQUE (member_link_id),
     CONSTRAINT ck_member_link_id_format CHECK (member_link_id ~ '^[a-z0-9_]+$'),
@@ -69,6 +70,7 @@ COMMENT ON COLUMN member.withdrawn_at IS '탈퇴 시각';
 COMMENT ON COLUMN member.anonymized_at IS '익명화 시각';
 COMMENT ON COLUMN member.created_at IS '생성 시각';
 COMMENT ON COLUMN member.updated_at IS '수정 시각';
+COMMENT ON COLUMN member.version IS '동시 수정 확인용 버전';
 
 COMMENT ON TABLE member_social_account IS '회원 소셜 계정';
 COMMENT ON COLUMN member_social_account.member_social_account_id IS '소셜 계정 ID';

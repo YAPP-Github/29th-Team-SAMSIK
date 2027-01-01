@@ -20,6 +20,7 @@
 | anonymized_at | timestamp with time zone |  | true |  |  | 익명화 시각 |
 | created_at | timestamp with time zone |  | false |  |  | 생성 시각 |
 | updated_at | timestamp with time zone |  | false |  |  | 수정 시각 |
+| version | bigint |  | false |  |  | 동시 수정 확인용 버전 |
 
 ## Constraints
 
@@ -32,6 +33,7 @@
 | member_created_at_not_null | n | NOT NULL created_at |
 | member_member_id_not_null | n | NOT NULL member_id |
 | member_updated_at_not_null | n | NOT NULL updated_at |
+| member_version_not_null | n | NOT NULL version |
 | member_pkey | PRIMARY KEY | PRIMARY KEY (member_id) |
 | uq_member_link_id | UNIQUE | UNIQUE (member_link_id) |
 
@@ -65,6 +67,7 @@ erDiagram
   timestamp_with_time_zone anonymized_at
   timestamp_with_time_zone created_at
   timestamp_with_time_zone updated_at
+  bigint version
 }
 "public.member_social_account" {
   bigint member_social_account_id

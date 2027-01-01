@@ -6,6 +6,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.GeneratedValue
 import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
+import jakarta.persistence.Version
 import java.time.Instant
 
 /** 회원. 약관에 동의하면 생기고, 프로필을 완성하면 질문을 받을 수 있다. */
@@ -46,6 +47,12 @@ class Member protected constructor() : BaseTimeEntity() {
 
     /** 탈퇴 후 보관 기간이 지나 개인정보를 지운 시각 */
     var anonymizedAt: Instant? = null
+        protected set
+
+    /** 탈퇴와 프로필 완성이 겹쳐도 나중 요청이 앞선 변경을 덮어쓰지 않게 한다 */
+    @Version
+    @Column(nullable = false)
+    var version: Long = 0
         protected set
 
     /** 공개 ID는 한 번 정하면 바꿀 수 없으므로 프로필 완성도 한 번만 허용한다. */
