@@ -93,3 +93,11 @@ trackEvent("button_click", { button_type: "start" });
 - 글자는 모두 가려진 채 녹화된다(`layout.tsx`의 `data-clarity-mask`). 가리지 않아도 되는 고정 문구만 `data-clarity-unmask="true"`로 연다. 닉네임, 사용자가 쓴 글에는 쓰지 않는다.
 - 카카오 콜백 화면은 주소에 인증 코드가 있어 녹화하지 않는다. 주소에 민감한 값이 들어가는 화면을 새로 만들면 `src/utils/clarity.ts`에서 함께 막는다.
 - 운영 수집 전 개인정보 처리방침에 Clarity를 적는다. Clarity는 만 18세 미만을 대상으로 하는 서비스에 쓸 수 없다.
+
+## Sentry 오류 모니터링 (SAM-43)
+
+- 개발 배포에서만 브라우저 오류를 직접 Sentry로 전송한다. 로컬, PR CI, 운영 배포에서는 전송하지 않는다.
+- `fe-deploy-dev.yml`에서 `FE_DEV_SENTRY_DSN`(Variable)과 `SENTRY_AUTH_TOKEN`(Secret)을 빌드에 주입한다. 토큰은 소스맵 업로드에만 쓰며 브라우저에 포함하지 않는다.
+- 런타임·렌더링·처리되지 않은 비동기 오류를 수집한다. 정상적인 4xx, 취소된 요청 및 BE 오류 본문이 있는 응답은 제외한다(BE 5xx 수집은 별도 PR). TanStack Query가 처리한 오류는 필요할 때만 `Sentry.captureException`으로 보고한다.
+- 오류 메시지나 사용자 정의 태그에 사용자 입력·인증 정보 등을 넣지 않는다. 성능 추적 및 세션 녹화는 Sentry에서 활성화하지 않는다.
+- 운영 연동은 DEV 수집 및 원본 코드 위치 확인 후 결정한다.

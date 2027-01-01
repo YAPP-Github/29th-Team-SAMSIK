@@ -36,6 +36,8 @@ jobs:
       - name: Build and check static export
         env:
           NEXT_PUBLIC_APP_ENV: development
+          NEXT_PUBLIC_SENTRY_DSN: ${{ vars.FE_DEV_SENTRY_DSN }}
+          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
           NEXT_PUBLIC_GA_MEASUREMENT_ID: ${{ vars.FE_DEV_GA_MEASUREMENT_ID }}
           OTHER_GA_MEASUREMENT_ID: ${{ vars.FE_PROD_GA_MEASUREMENT_ID }}
           NEXT_PUBLIC_CLARITY_PROJECT_ID: ${{ vars.FE_DEV_CLARITY_PROJECT_ID }}
@@ -59,6 +61,11 @@ jobs:
           pnpm build
           test -s out/index.html
           test -s out/404.html
+          # 소스맵은 Sentry에만 업로드하고 공개 버킷에는 배포하지 않는다.
+          if [[ -n "$(find out -type f -name '*.map' -print -quit)" ]]; then
+            echo "::error::Source maps must not be included in the static export."
+            exit 1
+          fi
 
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v6.3.2
@@ -67,7 +74,12 @@ jobs:
           role-to-assume: arn:aws:iam::733515672659:role/samsik-fe-dev-deploy
 
       - name: Sync development bucket
-        run: aws s3 sync out s3://samsik-fe-dev-733515672659 --delete --exclude '.DS_Store' --exclude '*/.DS_Store'
+        env:
+          BUCKET: s3://samsik-fe-dev-733515672659
+        # 이전 _next/static은 남긴다. 지우면 재배포 전에 찍힌 Clarity 녹화가 CSS를 찾지 못해 깨져 보인다
+        run: |
+          aws s3 sync out/_next/static "$BUCKET/_next/static" --exclude '.DS_Store' --exclude '*/.DS_Store'
+          aws s3 sync out "$BUCKET" --delete --exclude '_next/static/*' --exclude '.DS_Store' --exclude '*/.DS_Store'
 
       - name: Invalidate CloudFront cache
         run: aws cloudfront create-invalidation --distribution-id E2XX3JPER666OG --paths '/*'
