@@ -36,6 +36,7 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
         <div className="px-5">
           <input
             aria-label="제목"
+            enterKeyHint="next"
             placeholder="제목을 입력해 주세요."
             value={title}
             onChange={(e) => onDraftChange({ title: e.target.value })}
@@ -43,7 +44,9 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
           />
         </div>
       </div>
+      {/* 높이를 화면에 맞춰 나누면 키보드가 뜰 때마다 칸과 구분선이 움직여서, 시안의 높이로 고정한다 */}
       <GrowingTextarea
+        className="min-h-71"
         label="내용"
         placeholder="내용을 자유롭게 작성해주세요."
         value={body}
@@ -51,6 +54,7 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
       />
       <div className="h-1.5 shrink-0 bg-gray-100" />
       <GrowingTextarea
+        className="grow"
         label="상황 (선택)"
         placeholder={"상황을 적어주세요. (선택)\n# 내가 처한 상황은 너겟님에게만 보여요"}
         value={situation}
@@ -61,18 +65,18 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
 }
 
 type GrowingTextareaProps = {
+  className: string;
   label: string;
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
 };
 
-/** 남은 높이를 똑같이 나눠 갖다가, 글이 길어지면 글만큼 늘어난다 */
-function GrowingTextarea({ label, placeholder, value, onChange }: GrowingTextareaProps) {
+/** 글이 길어지면 글만큼 늘어난다 */
+function GrowingTextarea({ className, label, placeholder, value, onChange }: GrowingTextareaProps) {
   return (
-    // textarea는 flex에서 글보다 작게 줄어들 수 있어, 줄어들지 않는 div로 감싼다.
-    // flex-1은 부모 높이가 정해지지 않으면 글 길이부터 재므로, 0에서 시작하게 한다
-    <div className="flex grow basis-0 flex-col">
+    // textarea는 flex에서 글보다 작게 줄어들 수 있어, 줄어들지 않는 div로 감싼다
+    <div className={`flex shrink-0 flex-col ${className}`}>
       <textarea
         aria-label={label}
         placeholder={placeholder}
