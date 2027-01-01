@@ -29,8 +29,7 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
         <h1 className="text-heading-1 font-semibold text-gray-900">프로필을 설정해보세요</h1>
         <p className="text-body-1 font-normal text-gray-700">내 프로필에서 추후 수정이 가능해요</p>
       </div>
-      {/* 시안은 누르기 전 위 여백이 16px 더 크다. 누를 때 화면이 튀지 않게 입력할 때의 여백으로 맞춘다 */}
-      <div className="flex flex-col items-center gap-6 px-5 pt-12 pb-6">
+      <div className="flex flex-col items-center gap-6 px-5 pt-16 pb-6">
         {/* shortcut: 사진 변경 배지는 모양만 있다, 사진 고르기 화면이 나오면 버튼으로 바꾼다 */}
         <div className="relative">
           <Avatar size="L" />
