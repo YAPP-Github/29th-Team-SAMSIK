@@ -16,6 +16,7 @@ let closedHeight = 0;
 function setHeight(height: number) {
   const root = document.documentElement;
   root.style.setProperty("--visible-height", `${height}px`);
+  root.style.setProperty("--closed-height", `${closedHeight}px`);
   // 주소창이 접히고 펴지는 높이 변화보다 크면 키보드다
   root.toggleAttribute("data-keyboard", closedHeight - height > 150);
 }
