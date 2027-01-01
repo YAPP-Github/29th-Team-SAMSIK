@@ -1,3 +1,4 @@
+import { Collapsible } from "@base-ui/react/collapsible";
 import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
@@ -6,9 +7,11 @@ import { Screen } from "@/components/Screen";
 import { TopNavigation } from "@/components/TopNavigation";
 import chevronDown from "./images/manage-chevron-down.svg";
 import more from "./images/manage-more.svg";
+import { formatDaysLeft } from "./utils/daysLeft";
 
 type ClosedLink = { id: string; name: string; questionCount: number };
-type OpenLink = ClosedLink & { daysLeft: number };
+/** closesAt: 화면에 그대로 보이는 마감 시각. 예: "12월 31일 23:59" */
+type OpenLink = ClosedLink & { daysLeft: number; closesAt: string };
 
 type LinkManageScreenProps = {
   openLinks: readonly OpenLink[];
@@ -16,7 +19,9 @@ type LinkManageScreenProps = {
   onBack: () => void;
   onOpenProfileMenu: () => void;
   onShareProfile: () => void;
-  onSelectOpenLink: (link: OpenLink) => void;
+  onExpandLink?: (link: OpenLink) => void;
+  onCloseLink: (link: OpenLink) => void;
+  onShareLink: (link: OpenLink) => void;
   onSelectClosedLink: (link: ClosedLink) => void;
   onCreateLink: () => void;
 };
@@ -27,7 +32,9 @@ export function LinkManageScreen({
   onBack,
   onOpenProfileMenu,
   onShareProfile,
-  onSelectOpenLink,
+  onExpandLink,
+  onCloseLink,
+  onShareLink,
   onSelectClosedLink,
   onCreateLink,
 }: LinkManageScreenProps) {
@@ -76,19 +83,13 @@ export function LinkManageScreen({
           </Button>
         </section>
         {openLinks.map((link) => (
-          <button
+          <OpenLinkCard
             key={link.id}
-            type="button"
-            onClick={() => onSelectOpenLink(link)}
-            className="flex w-full items-center gap-3 rounded-r5 bg-gray-100 p-4 text-left"
-          >
-            <Avatar size="M" color="blue" />
-            <LinkSummary
-              name={link.name}
-              detail={`D-${link.daysLeft} · 받은 질문 ${link.questionCount}개`}
-            />
-            <Image src={chevronDown} alt="" className="shrink-0" />
-          </button>
+            link={link}
+            onExpand={() => onExpandLink?.(link)}
+            onClose={() => onCloseLink(link)}
+            onShare={() => onShareLink(link)}
+          />
         ))}
       </div>
       {closedLinks.length > 0 && (
@@ -112,6 +113,59 @@ export function LinkManageScreen({
       {/* 끝까지 스크롤하면 마지막 링크가 떠 있는 버튼에 가리지 않는다 */}
       <div className="h-19 shrink-0" />
     </Screen>
+  );
+}
+
+type OpenLinkCardProps = {
+  link: OpenLink;
+  onExpand: () => void;
+  onClose: () => void;
+  onShare: () => void;
+};
+
+/** 누르면 마감 시각과 버튼이 펼쳐진다 */
+function OpenLinkCard({ link, onExpand, onClose, onShare }: OpenLinkCardProps) {
+  return (
+    <Collapsible.Root
+      onOpenChange={(open) => {
+        if (open) onExpand();
+      }}
+      className="group rounded-r5 border border-gray-100 bg-gray-100 transition-colors duration-200 data-open:border-gray-300 data-open:bg-gray-00 motion-reduce:transition-none"
+    >
+      <Collapsible.Trigger className="flex w-full items-center gap-3 p-3.75 text-left">
+        <Avatar size="M" color="blue" />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 group-data-open:gap-0">
+          <span className="truncate text-body-2 font-semibold text-gray-900 transition-all duration-200 group-data-open:text-body-1 motion-reduce:transition-none">
+            {link.name}
+          </span>
+          <span className="text-body-3 font-medium text-gray-700 group-data-open:text-gray-800">
+            {formatDaysLeft(link.daysLeft)} · 받은 질문 {link.questionCount}개
+          </span>
+        </span>
+        <Image
+          src={chevronDown}
+          alt=""
+          className="shrink-0 transition-transform duration-200 group-data-open:rotate-180 motion-reduce:transition-none"
+        />
+      </Collapsible.Trigger>
+      <Collapsible.Panel className="h-(--collapsible-panel-height) overflow-hidden transition-all duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+        <div className="flex flex-col gap-3 px-3.75 pb-3.75">
+          <p className="-mt-0.75 text-caption-1 font-medium text-gray-800">
+            {link.closesAt}에 링크가 닫혀요.
+          </p>
+          <div className="flex gap-2">
+            <span className="shrink-0">
+              <Button variant="outline" size="M" onClick={onClose}>
+                지금 닫기
+              </Button>
+            </span>
+            <Button size="M" full onClick={onShare}>
+              링크 공유하기
+            </Button>
+          </div>
+        </div>
+      </Collapsible.Panel>
+    </Collapsible.Root>
   );
 }
 
