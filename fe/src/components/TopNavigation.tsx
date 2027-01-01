@@ -4,7 +4,7 @@ import { IconButton } from "./Icon";
 type TopNavigationProps = {
   title?: string;
   onBack: () => void;
-  /** 오른쪽: "1/2", "건너뛰기", 메뉴 버튼 */
+  /** 오른쪽: "1/2", TopNavigationAction, 메뉴 버튼 */
   trailing?: ReactNode;
 };
 
@@ -26,5 +26,27 @@ export function TopNavigation({ title, onBack, trailing }: TopNavigationProps) {
         {trailing}
       </div>
     </header>
+  );
+}
+
+/** 상단바 오른쪽의 글자 버튼: "건너뛰기", "완료" */
+export function TopNavigationAction({
+  onClick,
+  disabled,
+  children,
+}: {
+  onClick: () => void;
+  disabled?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="-m-2 p-2 disabled:text-gray-500"
+    >
+      {children}
+    </button>
   );
 }

@@ -33,17 +33,15 @@ export function BottomSheet({ open, onDismiss, title, description, children }: B
         // 안쪽 div가 시트를 꽉 채우므로 dialog가 직접 눌리면 바깥을 누른 것이다
         if (e.target === e.currentTarget) e.currentTarget.close();
       }}
-      className="mx-auto mt-auto mb-0 w-full max-w-md rounded-t-r6 bg-background text-foreground backdrop:bg-alpha-700"
+      className="mx-auto mt-auto mb-0 w-full max-w-md rounded-t-r6 bg-background text-foreground backdrop:bg-gray-1000/45"
     >
-      <div className="px-5 pt-3 pb-6">
-        <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-gray-400" />
-        <h2 id={titleId} className="mt-5 text-headline-1 font-semibold">
+      <div className="px-5 pt-3 pb-5">
+        <div aria-hidden className="mx-auto h-1 w-9 rounded-full bg-gray-500" />
+        <h2 id={titleId} className="mt-6 text-headline-1 font-semibold text-gray-900">
           {title}
         </h2>
-        {description && (
-          <p className="mt-1.5 text-body-3 font-normal text-gray-700">{description}</p>
-        )}
-        <div className="mt-5">{children}</div>
+        {description && <p className="mt-1 text-body-2 font-medium text-gray-700">{description}</p>}
+        <div className="mt-4">{children}</div>
       </div>
     </dialog>
   );

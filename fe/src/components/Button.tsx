@@ -1,16 +1,16 @@
 import type { ComponentProps } from "react";
 
 const VARIANTS = {
-  primary: "bg-gray-900 font-medium text-gray-00 disabled:bg-gray-300 disabled:text-gray-500",
-  secondary: "bg-gray-200 font-medium text-gray-1000",
-  outline: "border border-gray-400 bg-gray-00 font-medium text-gray-1000",
-  text: "font-normal text-gray-700",
-  kakao: "bg-kakao font-medium text-kakao-label",
+  primary: "bg-gray-900 text-gray-00 disabled:bg-gray-300 disabled:text-gray-500",
+  secondary: "bg-gray-200 text-gray-1000",
+  outline: "border border-gray-400 bg-gray-00 text-gray-900",
+  text: "text-gray-700",
+  kakao: "bg-kakao text-kakao-label",
 };
 
 const SIZES = {
-  L: "h-13 rounded-r4 px-5",
-  M: "h-11 rounded-r3 px-4",
+  L: "h-13 rounded-r5 px-5 font-semibold",
+  M: "h-10 rounded-r4 px-4 font-medium",
 };
 
 type ButtonProps = Omit<ComponentProps<"button">, "className"> & {
@@ -28,12 +28,10 @@ export function Button({
   type = "button",
   ...props
 }: ButtonProps) {
-  // 텍스트 버튼은 보조 동작이라 L에서도 글자가 작다
-  const hasSmallLabel = size === "M" || variant === "text";
   return (
     <button
       type={type}
-      className={`flex items-center justify-center gap-2 ${full ? "w-full" : ""} ${hasSmallLabel ? "text-body-2" : "text-body-1"} ${SIZES[size]} ${VARIANTS[variant]}`}
+      className={`flex items-center justify-center gap-2 text-body-2 ${full ? "w-full" : ""} ${SIZES[size]} ${VARIANTS[variant]}`}
       {...props}
     />
   );
