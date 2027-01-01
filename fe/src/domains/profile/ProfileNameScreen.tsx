@@ -39,48 +39,67 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
   );
 }
 
-/** 누르면 입력칸으로 바뀐다. 비워 두고 나가면 원래 이름으로 돌아간다 */
+/** 누르면 입력칸으로 바뀐다 */
 function NameEditor({ name, onChange }: { name: string; onChange: (name: string) => void }) {
-  const [draft, setDraft] = useState<string | null>(null);
+  const [isEditing, setIsEditing] = useState(false);
 
-  function finish(value: string) {
-    if (value.trim()) onChange(value.trim());
-    setDraft(null);
+  if (isEditing) {
+    return <NameInput name={name} onChange={onChange} onFinish={() => setIsEditing(false)} />;
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setIsEditing(true)}
+      className="flex max-w-full items-center gap-2 rounded-r5 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900"
+    >
+      <span data-clarity-mask="true" className="truncate">
+        {name}
+      </span>
+      <span className="sr-only">수정</span>
+      <Icon name="pencil" />
+    </button>
+  );
+}
+
+/**
+ * 비워 두면 고치기 전 이름을 쓴다.
+ * 아이폰은 버튼을 눌러도 입력칸의 포커스가 남아서, 포커스가 빠질 때가 아니라 글자를 칠 때마다 알린다
+ */
+function NameInput({
+  name,
+  onChange,
+  onFinish,
+}: {
+  name: string;
+  onChange: (name: string) => void;
+  onFinish: () => void;
+}) {
+  const [original] = useState(name);
+  const [value, setValue] = useState(name);
+
+  function change(text: string) {
+    setValue(text);
+    onChange(text.trim() || original);
   }
 
-  if (draft === null) {
-    return (
-      <button
-        type="button"
-        onClick={() => setDraft(name)}
-        className="flex max-w-full items-center gap-2 rounded-r5 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900"
-      >
-        <span data-clarity-mask="true" className="truncate">
-          {name}
-        </span>
-        <span className="sr-only">수정</span>
-        <Icon name="pencil" />
-      </button>
-    );
-  }
   return (
     <div className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3">
       <input
         autoFocus
         aria-label="닉네임"
-        value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={() => finish(draft)}
+        value={value}
+        onChange={(e) => change(e.target.value)}
+        onBlur={onFinish}
         onKeyDown={(e) => {
           // 한글을 조합하는 중의 Enter는 글자를 확정하는 키라 끝내지 않는다
           if (e.key === "Enter" && !e.nativeEvent.isComposing) e.currentTarget.blur();
         }}
         className="min-w-0 flex-1 text-heading-2 font-semibold text-gray-900 outline-none"
       />
-      {draft && (
+      {value && (
         // 누르는 순간 입력칸의 포커스가 풀려 수정이 끝나는 것을 막는다
         <span className="flex" onMouseDown={(e) => e.preventDefault()}>
-          <IconButton name="closeCircle" label="지우기" onClick={() => setDraft("")} />
+          <IconButton name="closeCircle" label="지우기" onClick={() => change("")} />
         </span>
       )}
     </div>
