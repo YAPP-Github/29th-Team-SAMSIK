@@ -19,7 +19,8 @@ export default function Test5LinksPage() {
       onBack={() => router.push("/test5")}
       onOpenProfileMenu={endOfTask}
       onShareProfile={endOfTask}
-      onSelectOpenLink={endOfTask}
+      onCloseLink={endOfTask}
+      onShareLink={endOfTask}
       onSelectClosedLink={endOfTask}
       onCreateLink={endOfTask}
     />
