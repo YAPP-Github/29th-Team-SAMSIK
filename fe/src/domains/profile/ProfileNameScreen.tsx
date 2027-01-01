@@ -64,6 +64,7 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
         >
           {value || " "}
         </span>
+        {/* -scroll-my: 키보드에 조금 걸릴 때 Screen의 스크롤 여백(24px)까지 더해 크게 움직이지 않게 한다 */}
         <input
           enterKeyHint="done"
           aria-label="닉네임"
@@ -71,7 +72,7 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
           onFocus={() => setOriginal(name)}
           onChange={(e) => change(e.target.value)}
           onBlur={() => setValue(name)}
-          className="absolute inset-0 rounded-r5 pr-10 pl-4 text-ellipsis outline-none focus:pr-12"
+          className="absolute inset-0 -scroll-my-5 rounded-r5 pr-10 pl-4 text-ellipsis outline-none focus:pr-12"
         />
         <span className="pointer-events-none relative flex group-focus-within:hidden">
           <Icon name="pencil" />
