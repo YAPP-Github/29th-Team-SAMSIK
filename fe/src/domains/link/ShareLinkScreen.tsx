@@ -4,6 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { Screen } from "@/components/Screen";
 import { TopNavigation, TopNavigationAction } from "@/components/TopNavigation";
 import shareBlue from "./images/share-blue.svg";
 import shareWordmark from "./images/share-wordmark.svg";
@@ -39,22 +40,34 @@ export function ShareLinkScreen({
   const [page, setPage] = useState(0);
 
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <TopNavigation
-        onBack={onBack}
-        trailing={<TopNavigationAction onClick={onSkip}>건너뛰기</TopNavigationAction>}
-      />
+    <Screen
+      top={
+        <TopNavigation
+          onBack={onBack}
+          trailing={<TopNavigationAction onClick={onSkip}>건너뛰기</TopNavigationAction>}
+        />
+      }
+      bottom={
+        <BottomCta>
+          <Button full onClick={onShareInstagram}>
+            인스타그램 스토리에 공유
+          </Button>
+        </BottomCta>
+      }
+    >
       <div className="flex flex-col gap-1 px-5 pt-4">
         <h1 className="text-heading-1 font-semibold text-gray-900">이제 질문을 받을 수 있어요</h1>
         <p className="text-body-1 font-normal text-gray-700">
           내 경험이 궁금한 사람에게 링크를 공유해 보세요
         </p>
       </div>
+      {/* 시안 간격은 32px이고, 화면이 낮으면 스크롤이 생기기 전에 먼저 줄어든다 */}
+      <div className="h-8 min-h-4" />
       <div
         onScroll={({ currentTarget: { scrollLeft, scrollWidth, clientWidth } }) =>
           setPage(Math.round((scrollLeft / (scrollWidth - clientWidth)) * (CARDS.length - 1)))
         }
-        className="mt-8 flex shrink-0 snap-x snap-mandatory scroll-px-12 scrollbar-none gap-3 overflow-x-auto px-12"
+        className="flex shrink-0 snap-x snap-mandatory scroll-px-12 scrollbar-none gap-3 overflow-x-auto px-12"
       >
         {CARDS.map((card) => (
           <ShareCard key={card.color} profile={profile} {...card} />
@@ -79,12 +92,7 @@ export function ShareLinkScreen({
           {copied ? "복사 완료" : "복사"}
         </button>
       </div>
-      <BottomCta>
-        <Button full onClick={onShareInstagram}>
-          인스타그램 스토리에 공유
-        </Button>
-      </BottomCta>
-    </main>
+    </Screen>
   );
 }
 

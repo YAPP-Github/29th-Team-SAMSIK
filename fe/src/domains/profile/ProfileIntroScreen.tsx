@@ -1,5 +1,6 @@
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
+import { Screen } from "@/components/Screen";
 import { TextField } from "@/components/TextField";
 import { TopNavigation } from "@/components/TopNavigation";
 
@@ -21,8 +22,16 @@ export function ProfileIntroScreen({
   onNext,
 }: ProfileIntroScreenProps) {
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <TopNavigation onBack={onBack} trailing="2/2" />
+    <Screen
+      top={<TopNavigation onBack={onBack} trailing="2/2" />}
+      bottom={
+        <BottomCta>
+          <Button full onClick={onNext}>
+            다음
+          </Button>
+        </BottomCta>
+      }
+    >
       <div className="flex flex-col gap-1 px-5 pt-4">
         <h1 className="text-heading-1 font-semibold text-gray-900">어디에서, 무엇을 하나요?</h1>
         <p className="text-body-1 font-normal text-gray-700">
@@ -48,11 +57,6 @@ export function ProfileIntroScreen({
           enterKeyHint="done"
         />
       </div>
-      <BottomCta sticky={false}>
-        <Button full onClick={onNext}>
-          다음
-        </Button>
-      </BottomCta>
-    </main>
+    </Screen>
   );
 }
