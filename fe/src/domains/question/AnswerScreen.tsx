@@ -32,10 +32,10 @@ export function AnswerScreen({
   const answerRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
-    // autoFocus는 쓰던 답변이 있어도 커서를 맨 앞에 둔다
+    // autoFocus는 쓰던 답변이 있어도 커서를 맨 앞에 두고, 아이폰에서는 화면을 통째로 밀어 올린다
     const field = answerRef.current;
     field?.setSelectionRange(field.value.length, field.value.length);
-    field?.focus();
+    field?.focus({ preventScroll: true });
   }, []);
 
   return (
