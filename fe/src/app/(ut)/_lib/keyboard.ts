@@ -68,10 +68,6 @@ export function focusTapped(event: MouseEvent) {
 export function handleFocus({ target }: FocusEvent) {
   if (!isField(target)) return;
   focusInPlace(target);
-  // autoFocus는 이 이벤트가 끝난 뒤에 브라우저가 포커스 방식을 기록한다
-  queueMicrotask(() => {
-    if (document.activeElement === target) focusInPlace(target);
-  });
   fit();
 }
 
