@@ -92,7 +92,7 @@ export function AnswerScreen({
 function QuestionContent({ question: { body, situation } }: { question: Question }) {
   return (
     <>
-      <div className="flex max-h-38 flex-col gap-2 overflow-y-auto px-4 pb-7 font-normal">
+      <div className="flex max-h-37 flex-col gap-2 overflow-y-auto px-4 pb-7 font-normal">
         <p>{body}</p>
         {situation && (
           <div className="flex flex-col gap-1 border-t border-gray-300 pt-2">
