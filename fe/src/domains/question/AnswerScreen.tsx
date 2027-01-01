@@ -1,5 +1,6 @@
 "use client";
 
+import { Collapsible } from "@base-ui/react/collapsible";
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
 import { Screen } from "@/components/Screen";
@@ -53,22 +54,23 @@ export function AnswerScreen({
       }
     >
       <div className="px-5 pt-3">
-        <div className="relative flex max-h-48 flex-col overflow-hidden rounded-r5 bg-gray-100 text-body-2 text-gray-900">
-          <button
-            type="button"
-            aria-expanded={isExpanded}
-            onClick={() => {
-              // 아이폰은 버튼을 눌러도 입력칸의 포커스가 남아 키보드가 내려가지 않는다
-              answerRef.current?.blur();
-              setIsExpanded(!isExpanded);
-            }}
-            className="flex shrink-0 items-center gap-2 px-4 py-3 text-left"
-          >
+        <Collapsible.Root
+          open={isExpanded}
+          onOpenChange={(open) => {
+            // 아이폰은 버튼을 눌러도 입력칸의 포커스가 남아 키보드가 내려가지 않는다
+            answerRef.current?.blur();
+            setIsExpanded(open);
+          }}
+          className="overflow-hidden rounded-r5 bg-gray-100 text-body-2 text-gray-900"
+        >
+          <Collapsible.Trigger className="flex w-full items-center gap-2 px-4 py-3 text-left transition-all duration-200 ease-out data-panel-open:pb-2 motion-reduce:transition-none">
             <span className="min-w-0 flex-1 truncate font-semibold">{question.title}</span>
             <Icon name="chevronDown" />
-          </button>
-          {isExpanded && <QuestionContent question={question} />}
-        </div>
+          </Collapsible.Trigger>
+          <Collapsible.Panel className="relative h-(--collapsible-panel-height) overflow-hidden transition-all duration-200 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none">
+            <QuestionContent question={question} />
+          </Collapsible.Panel>
+        </Collapsible.Root>
       </div>
       {/* 답변이 길어져도 '완료'가 화면에 남도록, 페이지가 늘어나지 않고 입력칸 안에서 스크롤한다 */}
       <div className="relative mt-4 min-h-30 flex-1">
@@ -90,7 +92,7 @@ export function AnswerScreen({
 function QuestionContent({ question: { body, situation } }: { question: Question }) {
   return (
     <>
-      <div className="-mt-1 flex min-h-0 flex-col gap-2 overflow-y-auto px-4 pb-7 font-normal">
+      <div className="flex max-h-38 flex-col gap-2 overflow-y-auto px-4 pb-7 font-normal">
         <p>{body}</p>
         {situation && (
           <div className="flex flex-col gap-1 border-t border-gray-300 pt-2">
