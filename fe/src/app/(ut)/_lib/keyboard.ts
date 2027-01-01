@@ -50,9 +50,7 @@ export function fitAboveKeyboard(content: HTMLElement) {
 /** 키보드가 떠 있는 채 다른 칸으로 옮겼을 때 */
 export function showFocused(event: FocusEvent<HTMLElement>) {
   const { target, currentTarget: content } = event;
-  if (!isField(target) || isLong(target, content)) return;
-  // 브라우저가 포커스를 옮기며 하는 스크롤이 끝난 뒤에 맞춘다
-  requestAnimationFrame(() => showField(target, content));
+  if (isField(target) && !isLong(target, content)) showField(target, content);
 }
 
 /** Enter: enterKeyHint가 next면 다음 칸으로 가고, done이면 키보드를 닫는다 */
