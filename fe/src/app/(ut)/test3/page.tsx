@@ -4,7 +4,7 @@ import { useState } from "react";
 import { AnswerScreen } from "@/domains/question/AnswerScreen";
 import { LINK_NAME, QUESTIONS } from "../_lib/questions";
 import { keepDraft } from "../_lib/records";
-import { useUtToast } from "../_lib/UtToast";
+import { useUtToast } from "../_lib/useUtToast";
 
 /** 답변하고 싶지 않은 질문을 지우는 태스크. 삭제 말고는 모두 미스클릭이다 */
 export default function Test3Page() {
