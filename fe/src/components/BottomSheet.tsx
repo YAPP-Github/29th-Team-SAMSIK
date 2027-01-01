@@ -17,8 +17,12 @@ export function BottomSheet({ open, onDismiss, title, description, children }: B
   const titleId = useId();
 
   useEffect(() => {
-    if (open) ref.current?.showModal();
-    else ref.current?.close();
+    if (open) {
+      // 시트를 닫으면 포커스가 원래 자리로 돌아간다. 입력칸이었으면 키보드가 다시 떠서 미리 푼다
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.matches("input, textarea")) focused.blur();
+      ref.current?.showModal();
+    } else ref.current?.close();
   }, [open]);
 
   return (
