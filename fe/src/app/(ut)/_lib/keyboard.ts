@@ -13,8 +13,17 @@ export const isField = (target: unknown): target is Field =>
 
 /** 키보드가 없을 때의 높이 */
 let closedHeight = 0;
-const setHeight = (height: number) =>
-  document.documentElement.style.setProperty("--visible-height", `${height}px`);
+function setHeight(height: number) {
+  const root = document.documentElement;
+  root.style.setProperty("--visible-height", `${height}px`);
+  // 주소창이 접히고 펴지는 높이 변화보다 크면 키보드다
+  root.toggleAttribute("data-keyboard", closedHeight - height > 150);
+}
+
+function resetHeight() {
+  document.documentElement.style.removeProperty("--visible-height");
+  document.documentElement.removeAttribute("data-keyboard");
+}
 
 /** iOS 27.3 전의 사파리에는 키보드를 뺀 높이를 쓰는 CSS가 없어, 쓰는 동안 틀의 높이를 직접 맞춘다 */
 export function trackKeyboard() {
@@ -31,7 +40,7 @@ export function trackKeyboard() {
   return () => {
     viewport.removeEventListener("resize", fit);
     viewport.removeEventListener("scroll", undoPush);
-    document.documentElement.style.removeProperty("--visible-height");
+    resetHeight();
   };
 }
 
@@ -45,7 +54,7 @@ function fit() {
     showWriting(field);
   } else {
     closedHeight = viewport.height;
-    document.documentElement.style.removeProperty("--visible-height");
+    resetHeight();
   }
 }
 

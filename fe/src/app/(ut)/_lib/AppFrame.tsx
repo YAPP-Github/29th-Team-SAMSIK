@@ -31,7 +31,8 @@ export function AppFrame({ bar, children }: { bar: ReactNode; children: ReactNod
       onContextMenu={blockOutsideField}
       onDragStart={blockOutsideField}
       style={{ height: "var(--visible-height, 100dvh)", WebkitTouchCallout: "none" }}
-      className="flex touch-none flex-col select-none [&_input]:select-text [&_textarea]:select-text"
+      // 키보드가 떠 있는 동안 아래쪽 버튼은 따라 올라오지 않고 키보드 뒤에 남은 것처럼 감춘다
+      className="flex touch-none flex-col select-none in-data-keyboard:[&_footer]:hidden [&_input]:select-text [&_textarea]:select-text"
     >
       {bar}
       {children}

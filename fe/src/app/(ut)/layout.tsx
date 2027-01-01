@@ -3,7 +3,7 @@ import { ToastProvider } from "@/components/Toast";
 import { AppFrame } from "./_lib/AppFrame";
 import { UtBar } from "./_lib/UtBar";
 
-// 안드로이드에서 키보드가 올라오면 화면을 줄여, 아래쪽 버튼이 시안처럼 키보드 위에 보이게 한다
+// 안드로이드에서 키보드가 올라오면 화면을 줄여, 쓰는 칸이 키보드에 가려지지 않게 한다
 export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 /**
