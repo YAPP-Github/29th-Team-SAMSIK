@@ -26,7 +26,7 @@ export function TextField({
   const id = useId();
   const hasError = error !== undefined;
   const message = error ?? helper;
-  const borderColor = hasError ? "border-danger" : "border-transparent focus:border-gray-1000";
+  const borderColor = hasError ? "border-danger" : "border-transparent focus:border-gray-900";
   const field = {
     id,
     value,
@@ -34,12 +34,12 @@ export function TextField({
     placeholder,
     "aria-invalid": hasError,
     "aria-describedby": message ? `${id}-message` : undefined,
-    className: `w-full rounded-r4 border bg-gray-100 px-4 py-3.5 text-body-1 font-normal outline-none placeholder:text-gray-600 ${multiline ? "h-22 resize-none" : ""} ${borderColor}`,
+    className: `w-full rounded-r5 border bg-gray-100 px-4 py-2.75 text-body-1 font-normal text-gray-900 outline-none placeholder:text-gray-600 ${multiline ? "h-24 resize-none" : ""} ${borderColor}`,
   };
 
   return (
     <div className="flex w-full flex-col gap-2">
-      <label htmlFor={id} className="text-body-2 font-medium text-gray-700">
+      <label htmlFor={id} className="text-body-2 font-medium text-gray-800">
         {label}
       </label>
       {multiline ? (
