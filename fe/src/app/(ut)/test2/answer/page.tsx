@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { AnswerScreen } from "@/domains/question/AnswerScreen";
-import { keepDraft, saveRecord } from "../../_lib/records";
+import { keepDraft, saveDone, saveRecord } from "../../_lib/records";
 import { useAnswerDraft } from "../answer-draft";
 
 export default function Test2AnswerPage() {
@@ -21,6 +21,7 @@ export default function Test2AnswerPage() {
       onBack={() => router.push("/test2/question")}
       onSend={() => {
         saveRecord({ ...record, text: answer });
+        saveDone("test2");
         router.push("/test2/done");
       }}
     />

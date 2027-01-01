@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { parseParticipant } from "./participant.ts";
-import { keepDraft, readRecords, resendUnsent, saveDrafts, saveRecord, toCsv } from "./records.ts";
+import {
+  keepDraft,
+  readRecords,
+  resendUnsent,
+  saveDone,
+  saveDrafts,
+  saveRecord,
+  toCsv,
+} from "./records.ts";
 
 function usePhone(t: TestContext) {
   const store = new Map([["ut.participant", "A01"]]);
@@ -118,3 +126,28 @@ for (const value of ["", "A1", "01", "A001", "김용가리"]) {
     assert.equal(parseParticipant(value), null);
   });
 }
+
+test("끝낸 태스크는 여러 번 눌러도 완료가 한 번만 남는다", (t) => {
+  usePhone(t);
+  saveDone("test3");
+  saveDone("test3");
+  saveDone("test5");
+  assert.deepEqual(
+    readRecords().map(({ task, field, text }) => [task, field, text]),
+    [
+      ["test3", "완료", "예"],
+      ["test5", "완료", "예"],
+    ],
+  );
+});
+
+test("같은 휴대폰을 이어 쓴 다음 참가자의 완료도 남는다", (t) => {
+  usePhone(t);
+  saveDone("test3");
+  localStorage.setItem("ut.participant", "B01");
+  saveDone("test3");
+  assert.deepEqual(
+    readRecords().map(({ participant }) => participant),
+    ["A01", "B01"],
+  );
+});
