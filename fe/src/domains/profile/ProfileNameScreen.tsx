@@ -1,4 +1,4 @@
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
@@ -94,6 +94,15 @@ function NameInput({
 }) {
   const [original] = useState(name);
   const [value, setValue] = useState(name);
+  const [isGrown, setIsGrown] = useState(false);
+
+  // 아이폰은 키보드를 띄우는 동안 화면을 잠깐 멈춘다. 바로 늘리면 그사이에 끝나 버려서, 멈춤이 풀린 다음 프레임에 시작한다
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setIsGrown(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   function change(text: string) {
     setValue(text);
@@ -102,8 +111,8 @@ function NameInput({
 
   return (
     <div
-      style={{ "--start-width": `${startWidth}px` } as CSSProperties}
-      className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3 transition-all duration-200 ease-out motion-reduce:transition-none starting:w-(--start-width) starting:border-gray-100"
+      style={{ width: isGrown ? "100%" : startWidth }}
+      className={`flex items-center gap-2 rounded-r5 border bg-gray-100 px-4 py-3 transition-all duration-200 ease-out motion-reduce:transition-none ${isGrown ? "border-gray-900" : "border-gray-100"}`}
     >
       <input
         ref={focusInPlace}
