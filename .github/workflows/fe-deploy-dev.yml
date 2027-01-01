@@ -42,6 +42,8 @@ jobs:
           OTHER_CLARITY_PROJECT_ID: ${{ vars.FE_PROD_CLARITY_PROJECT_ID }}
           NEXT_PUBLIC_API_BASE_URL: ${{ vars.FE_DEV_API_BASE_URL }}
           NEXT_PUBLIC_KAKAO_CLIENT_ID: ${{ vars.FE_DEV_KAKAO_CLIENT_ID }}
+          # UT 기간에만 값을 넣는다. 비어 있으면 시트로 보내지 않는다
+          NEXT_PUBLIC_UT_SHEET_URL: ${{ vars.FE_DEV_UT_SHEET_URL }}
         run: |
           if [[ ! "$NEXT_PUBLIC_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || ! "$OTHER_GA_MEASUREMENT_ID" =~ ^G-[A-Z0-9]+$ || "$NEXT_PUBLIC_GA_MEASUREMENT_ID" == "$OTHER_GA_MEASUREMENT_ID" ]]; then
             echo "::error::Configure distinct valid FE_DEV_GA_MEASUREMENT_ID and FE_PROD_GA_MEASUREMENT_ID variables."
