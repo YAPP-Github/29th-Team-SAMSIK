@@ -46,7 +46,7 @@ export function ProfileIntroScreen({
           maxLength={20}
         />
       </div>
-      <BottomCta>
+      <BottomCta sticky={false}>
         <Button full onClick={onNext}>
           다음
         </Button>

@@ -30,7 +30,7 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
         </div>
         <NameEditor name={name} onChange={onNameChange} />
       </div>
-      <BottomCta>
+      <BottomCta sticky={false}>
         <Button full onClick={onNext}>
           다음
         </Button>
