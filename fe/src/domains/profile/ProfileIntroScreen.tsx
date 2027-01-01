@@ -36,6 +36,7 @@ export function ProfileIntroScreen({
           onChange={onIntroChange}
           placeholder="예: 비전공으로 마케터가 됐어요"
           multiline
+          enterKeyHint="next"
         />
         <TextField
           label="지금 하는 일"
@@ -44,6 +45,7 @@ export function ProfileIntroScreen({
           placeholder="커머스 회사 콘텐츠 마케터"
           helper="학교, 회사, 업계, 직무 등을 자유롭게 적어주세요. (최대 20자)"
           maxLength={20}
+          enterKeyHint="done"
         />
       </div>
       <BottomCta sticky={false}>
