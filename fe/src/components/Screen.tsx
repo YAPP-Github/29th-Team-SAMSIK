@@ -1,0 +1,26 @@
+import type { ReactNode } from "react";
+
+type ScreenProps = {
+  /** 상단바처럼 늘 위에 있는 것 */
+  top?: ReactNode;
+  /** 버튼이나 탭처럼 늘 아래에 있는 것. 키보드가 뜨면 키보드 바로 위에 온다 */
+  bottom?: ReactNode;
+  children: ReactNode;
+};
+
+/**
+ * 화면의 틀. 가운데 본문만 스크롤하고, 위와 아래는 스크롤 영역 밖에 있어 움직이지 않는다.
+ * 부모가 세로 flex이고 높이가 정해져 있어야 한다.
+ */
+export function Screen({ top, bottom, children }: ScreenProps) {
+  return (
+    <main className="flex min-h-0 w-full flex-1 flex-col">
+      {top}
+      {/* scroll-py-6: 입력칸을 스크롤해서 보여줄 때 이름표와 도움말도 함께 보이게 한다 */}
+      <div className="flex min-h-0 flex-1 scroll-py-6 flex-col overflow-y-auto overscroll-none">
+        {children}
+      </div>
+      {bottom}
+    </main>
+  );
+}
