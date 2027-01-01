@@ -41,7 +41,7 @@ export function UtBar() {
   return (
     <nav
       aria-label="진행자용"
-      className="flex h-8 shrink-0 items-center justify-between bg-gray-300 px-3 text-caption-1 font-normal text-gray-800"
+      className="flex h-6 shrink-0 items-center justify-between bg-gray-300 px-3 text-caption-1 font-normal text-gray-800"
     >
       <TaskLink task={task - 1} label="이전 태스크" />
       <a href="/test">
