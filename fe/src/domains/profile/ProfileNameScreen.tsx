@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { Avatar } from "@/components/Avatar";
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
@@ -49,15 +49,23 @@ const focusInPlace = (input: HTMLInputElement | null) => input?.focus({ preventS
 
 /** 누르면 입력칸으로 바뀐다 */
 function NameEditor({ name, onChange }: { name: string; onChange: (name: string) => void }) {
-  const [isEditing, setIsEditing] = useState(false);
+  /** 누른 버튼의 너비. 입력칸이 이 너비에서 늘어난다 */
+  const [pillWidth, setPillWidth] = useState<number>();
 
-  if (isEditing) {
-    return <NameInput name={name} onChange={onChange} onFinish={() => setIsEditing(false)} />;
+  if (pillWidth !== undefined) {
+    return (
+      <NameInput
+        name={name}
+        startWidth={pillWidth}
+        onChange={onChange}
+        onFinish={() => setPillWidth(undefined)}
+      />
+    );
   }
   return (
     <button
       type="button"
-      onClick={() => setIsEditing(true)}
+      onClick={(e) => setPillWidth(e.currentTarget.offsetWidth)}
       className="flex max-w-full items-center gap-2 rounded-r5 border border-gray-100 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900"
     >
       <span data-clarity-mask="true" className="truncate">
@@ -75,10 +83,12 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
  */
 function NameInput({
   name,
+  startWidth,
   onChange,
   onFinish,
 }: {
   name: string;
+  startWidth: number;
   onChange: (name: string) => void;
   onFinish: () => void;
 }) {
@@ -91,7 +101,10 @@ function NameInput({
   }
 
   return (
-    <div className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3">
+    <div
+      style={{ "--start-width": `${startWidth}px` } as CSSProperties}
+      className="flex w-full items-center gap-2 rounded-r5 border border-gray-900 bg-gray-100 px-4 py-3 transition-all duration-200 ease-out motion-reduce:transition-none starting:w-(--start-width) starting:border-gray-100"
+    >
       <input
         ref={focusInPlace}
         enterKeyHint="done"
