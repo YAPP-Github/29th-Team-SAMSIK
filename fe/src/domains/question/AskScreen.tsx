@@ -36,6 +36,7 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
         <div className="px-5">
           <input
             aria-label="제목"
+            enterKeyHint="next"
             placeholder="제목을 입력해 주세요."
             value={title}
             onChange={(e) => onDraftChange({ title: e.target.value })}
