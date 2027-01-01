@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { LinkBanner } from "@/domains/link/LinkBanner";
 import { HomeScreen } from "@/domains/question/HomeScreen";
 import { LINK_NAME, QUESTIONS } from "../../_lib/questions";
-import { useUtToast } from "../../_lib/UtToast";
+import { useUtToast } from "../../_lib/useUtToast";
 import { useAnswerDraft } from "../answer-draft";
 
 export default function Test2HomePage() {

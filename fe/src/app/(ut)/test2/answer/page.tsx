@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { AnswerScreen } from "@/domains/question/AnswerScreen";
 import { LINK_NAME } from "../../_lib/questions";
 import { keepDraft, saveRecord } from "../../_lib/records";
-import { useUtToast } from "../../_lib/UtToast";
+import { useUtToast } from "../../_lib/useUtToast";
 import { useAnswerDraft } from "../answer-draft";
 
 export default function Test2AnswerPage() {
