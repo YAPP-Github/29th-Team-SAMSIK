@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 type ScreenProps = {
   /** 상단바처럼 늘 위에 있는 것 */
   top?: ReactNode;
-  /** 버튼이나 탭처럼 늘 아래에 있는 것. 키보드가 뜨면 키보드 바로 위에 온다 */
+  /** 버튼이나 탭처럼 늘 아래에 있는 것 */
   bottom?: ReactNode;
   children: ReactNode;
 };
@@ -20,7 +20,7 @@ export function Screen({ top, bottom, children }: ScreenProps) {
       <div className="flex min-h-0 flex-1 scroll-py-6 flex-col overflow-y-auto overscroll-none">
         {children}
       </div>
-      {bottom}
+      {bottom && <footer className="shrink-0">{bottom}</footer>}
     </main>
   );
 }
