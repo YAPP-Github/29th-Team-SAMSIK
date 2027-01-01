@@ -44,7 +44,7 @@ export function LoginScreen() {
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh w-full max-w-sm flex-col items-center pt-38 pb-8">
+    <main className="flex min-h-dvh w-full flex-col items-center pt-38 pb-8">
       <p className="text-body-1 font-semibold">nugett</p>
       <h1 className="mt-7 text-center text-title-3 font-bold">
         내 경험,
