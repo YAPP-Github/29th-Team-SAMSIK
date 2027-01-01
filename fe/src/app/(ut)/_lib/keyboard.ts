@@ -135,7 +135,7 @@ function showWriting(field: Field) {
   if (hidden > 0) scrollArea(field)?.scrollBy(0, hidden);
 }
 
-/** scrollIntoView는 칸이 다 보여도 여백(scroll-py-6)이 모자라면 움직여서, 정말 잘렸는지 먼저 본다 */
+/** scrollIntoView는 칸이 다 보여도 여백(scroll-py-3)이 모자라면 움직여서, 정말 잘렸는지 먼저 본다 */
 function isCut(field: Field, area: Element) {
   const inner = field.getBoundingClientRect();
   const outer = area.getBoundingClientRect();
