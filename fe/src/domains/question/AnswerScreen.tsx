@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Icon";
+import { Screen } from "@/components/Screen";
 import { TopNavigation, TopNavigationAction } from "@/components/TopNavigation";
 
 type Question = {
@@ -38,16 +39,19 @@ export function AnswerScreen({
   }, []);
 
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <TopNavigation
-        title="답변 작성"
-        onBack={onBack}
-        trailing={
-          <TopNavigationAction disabled={!answer.trim()} onClick={onSend}>
-            완료
-          </TopNavigationAction>
-        }
-      />
+    <Screen
+      top={
+        <TopNavigation
+          title="답변 작성"
+          onBack={onBack}
+          trailing={
+            <TopNavigationAction disabled={!answer.trim()} onClick={onSend}>
+              완료
+            </TopNavigationAction>
+          }
+        />
+      }
+    >
       <div className="px-5 pt-3">
         <div className="relative flex max-h-48 flex-col overflow-hidden rounded-r5 bg-gray-100 text-body-2 text-gray-900">
           <button
@@ -76,10 +80,10 @@ export function AnswerScreen({
           value={answer}
           onChange={(e) => onAnswerChange(e.target.value)}
           onFocus={() => setIsExpanded(false)}
-          className="absolute inset-0 size-full resize-none px-5 pb-5 text-body-1 font-normal text-gray-900 outline-none placeholder:text-gray-600"
+          className="absolute inset-0 size-full resize-none overscroll-none px-5 pb-5 text-body-1 font-normal text-gray-900 outline-none placeholder:text-gray-600"
         />
       </div>
-    </main>
+    </Screen>
   );
 }
 
