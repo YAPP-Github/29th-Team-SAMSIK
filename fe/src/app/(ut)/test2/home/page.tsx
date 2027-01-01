@@ -28,7 +28,7 @@ export default function Test2HomePage() {
       }}
       onSelectQuestion={(question) => {
         selectQuestion(question);
-        router.push("/test2/answer");
+        router.push("/test2/question");
       }}
       onManageLinks={() => misclick("링크 관리")}
       onOpenNotifications={() => misclick("알림")}
