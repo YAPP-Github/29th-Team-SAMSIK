@@ -75,6 +75,12 @@ class SentryReportingTest(
     }
 
     @Test
+    fun `컨트롤러가 던진 인증 예외 401은 전송하지 않는다`() {
+        fail("unauthenticated").andExpect { status { isUnauthorized() } }
+        assertEquals(emptyList(), outbox.events)
+    }
+
+    @Test
     fun `메서드 권한 부족 403은 전송하지 않는다`() {
         mockMvc
             .get("/secured/admin") { with(user("member")) }
@@ -92,8 +98,19 @@ class SentryReportingTest(
     @Test
     fun `컨트롤러 이전 필터에서 난 예외도 전송하고 메시지는 지운다`() {
         http.exchange(httpRequest("GET", "/fixtures/filter/throw"))
-        assertTrue("IllegalStateException" in exceptionTypes(singleEvent()))
+        val event = singleEvent()
+        assertTrue("IllegalStateException" in exceptionTypes(event))
+        assertTrue(event.path("transaction").isMissingNode, event.toString())
         assertNoLeak(outbox.events.single(), "filter-secret-detail")
+    }
+
+    @Test
+    fun `예외 없이 sendError로 만든 5xx도 code로 전송한다`() {
+        http.exchange(httpRequest("GET", "/fixtures/filter/send-error"))
+        val event = singleEvent()
+        assertEquals("SERVICE_UNAVAILABLE", event.path("tags").path("error.code").asString())
+        assertEquals("SERVICE_UNAVAILABLE", event.path("message").path("formatted").asString())
+        assertEquals("error", event.path("level").asString())
     }
 
     @Test

@@ -162,7 +162,11 @@ com.samsik/
 - 미처리 예외: 500과 일반 메시지만 응답, 상세는 로그
   - 프레임워크가 만든 5xx(`HttpMessageNotWritableException` 등)도 스택과 함께 ERROR 로그
   - `BusinessException`은 스택 트레이스를 수집하지 않음, 5xx `ErrorCode`로 던질 때는 원인 파악용 로그 별도 기록
+  - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
 - 오류 수집(Sentry): 5xx만 전송, 4xx는 제외
+  - Security로 다시 던지는 401, 403 예외는 `SentryEventScrubber`가 제외
+  - 예외 없이 `sendError`로 만든 5xx는 `error.code`를 메시지로 전송
+  - 컨트롤러 이전에 난 오류는 경로 템플릿이 없어 비움, `requestId`로 로그에서 조회
   - 예외를 응답으로 바꾸면 SDK가 잡지 못하므로 5xx를 만드는 처리기에서 `reportServerError(ex, code)` 호출
   - 새 5xx 처리기를 추가하면 같은 호출 추가, `SentryReportingTest`에 사례 추가
   - `sentry.exception-resolver-order`를 최우선으로 변경 금지
@@ -171,7 +175,6 @@ com.samsik/
     -> 원인 메시지는 `requestId`로 CloudWatch 로그에서 조회
   - 자주 반복되는 정상 흐름은 5xx가 아닌 4xx `ErrorCode`로 정의
     -> 이벤트마다 월 할당량과 힙 사용
-  - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
 - 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
   - `*Request`, `*Query`의 `@Pattern`과 상한 없는 `@Size`는 `message` 필수 (기본 메시지가 정규식과 `2147483647`을 노출)
   - Kotlin 2.4는 `@field:` 생략도 동작, 명시하면 버전과 무관하게 동일

@@ -37,7 +37,8 @@ class ContainerErrorController(
         if (status >= 500) {
             val cause = request.getAttribute(RequestDispatcher.ERROR_EXCEPTION) as? Throwable
             log.error("컨테이너 수준 오류: status={}, uri={}", status, requestUri, cause)
-            cause?.let { reportServerError(it, frameworkCode(status)) }
+            val code = frameworkCode(status)
+            if (cause != null) reportServerError(cause, code) else reportServerError(code)
         }
         response.writeProblem(jsonMapper, containerProblem(status, requestUri))
     }

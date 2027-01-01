@@ -24,6 +24,7 @@ import org.springframework.http.HttpStatusCode
 import org.springframework.http.MediaType
 import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotWritableException
+import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.transaction.CannotCreateTransactionException
 import org.springframework.transaction.TransactionTimedOutException
 import org.springframework.web.ErrorResponseException
@@ -99,6 +100,7 @@ private val FAILURES: Map<String, () -> Exception> =
                 body.setProperty("leak", "secret")
                 ErrorResponseException(HttpStatusCode.valueOf(418), body, null)
             },
+        "unauthenticated" to { BadCredentialsException("secret") },
         "missing" to { BusinessException(ExampleErrorCode.EXAMPLE_NOT_FOUND) },
         "conflict" to { BusinessException(ExampleErrorCode.EXAMPLE_ALREADY_EXISTS) },
         "upstream" to { BusinessException(ExampleErrorCode.EXAMPLE_UPSTREAM_FAILED, "secret") },
