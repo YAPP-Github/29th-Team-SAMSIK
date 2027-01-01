@@ -13,7 +13,7 @@ type QuestionDetailScreenProps = {
     asker: string;
     askedAt: string;
     title: string;
-    body?: string;
+    body: string;
     /** 질문자가 답변자에게만 보여주는 상황 설명 */
     situation?: string;
   };
@@ -46,7 +46,7 @@ export function QuestionDetailScreen({
           </div>
         </div>
         <h2 className="pt-4 text-heading-2 font-semibold">{question.title}</h2>
-        {question.body && <p className="pt-2 text-body-1 font-normal">{question.body}</p>}
+        <p className="pt-2 text-body-1 font-normal">{question.body}</p>
         {question.situation && (
           <div className="mt-6 flex flex-col gap-2 rounded-r5 bg-gray-100 px-4 pt-4 pb-3.5 text-body-2 font-medium">
             <p className="flex items-center gap-2 text-gray-700">
