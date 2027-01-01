@@ -27,7 +27,7 @@ Kotlin + Spring Boot 싱글 모듈 앱
 
 ## 실행
 
-앱은 IDE나 Gradle로 직접 실행, DB만 컨테이너로 실행
+앱은 IDE나 Gradle로 직접 실행, DB와 Redis만 컨테이너로 실행
 
 접속 정보는 저장소에 두지 않고 `be/.env`(Git 추적 안 함)에 각자 작성
 
@@ -39,10 +39,14 @@ Kotlin + Spring Boot 싱글 모듈 앱
 DB_URL=jdbc:postgresql://localhost:5432/<DB 이름>
 DB_USERNAME=<사용자>
 DB_PASSWORD=<비밀번호>
+REDIS_PASSWORD=<비밀번호>
+JWT_SECRET=<openssl rand -base64 48 결과>
+KAKAO_CLIENT_ID=<카카오 REST API 키>
+KAKAO_CLIENT_SECRET=<카카오 Client Secret>
 ```
 
 ```bash
-docker compose up -d                       # 로컬 PostgreSQL (.env 자동 로드)
+docker compose up -d                       # 로컬 PostgreSQL, Redis (.env 자동 로드)
 SPRING_PROFILES_ACTIVE=local ./gradlew bootRun
 curl localhost:8080/actuator/health
 ```
@@ -65,6 +69,12 @@ curl localhost:8080/actuator/health
 | `DB_URL` | JDBC URL, 연결 옵션 제외 (아래 "운영") | 미설정 |
 | `DB_USERNAME` | DB 사용자 | 미설정 |
 | `DB_PASSWORD` | DB 비밀번호 | 미설정 |
+| `REDIS_HOST`, `REDIS_PORT` | Redis 접속 주소 (Refresh Token 저장) | `localhost`, `6379` |
+| `REDIS_PASSWORD` | Redis 비밀번호, `compose.yaml`과 공용 | 빈 값 (`compose.yaml`은 필수) |
+| `JWT_SECRET` | Access Token 서명 키, 32바이트 이상, 환경마다 다른 값 | 미설정 (기동 실패) |
+| `KAKAO_CLIENT_ID` | 카카오 REST API 키 | 빈 값 (로그인만 502) |
+| `KAKAO_CLIENT_SECRET` | 카카오 Client Secret | 빈 값 |
+| `KAKAO_ALLOWED_REDIRECT_URIS` | 허용할 카카오 Redirect URI, 쉼표 구분, 콘솔 등록 값과 동일 | `local`은 `http://localhost:3000/oauth/kakao/callback`, 그 밖은 빈 값 |
 | `CORS_ALLOWED_ORIGINS` | 허용할 FE origin, 쉼표 구분 (예: `https://app.example.com`) | `local`은 `http://localhost:3000`, 그 밖은 빈 값 |
 | `SERVER_PORT` | 서버 포트 (Spring Boot 기본 바인딩) | `8080` |
 | `JAVA_TOOL_OPTIONS` | JVM 옵션, 바꿀 때만 지정 (아래 "컨테이너") | 이미지 기본값 |
@@ -140,7 +150,7 @@ curl localhost:8080/actuator/health
 - DB 접속 보안: 코드 변경 없이 운영에서 결정
   - `DB_URL`에 `sslmode=verify-full`과 RDS CA 지정 권장 (pgjdbc 기본 `prefer`는 검증 안 함)
   - Flyway가 앱 계정으로 DDL을 실행하므로 앱 계정은 DDL 권한 보유, 분리하려면 `spring.flyway.user` 등으로 별도 계정 구성
-- `WWW-Authenticate` 헤더: 401에 없음, 인증 방식 확정 때 결정
+- `WWW-Authenticate` 헤더: 401에 없음, FE는 `code`로 분기
 - 잘못된 `CORS_ALLOWED_ORIGINS`(끝 쉼표 포함): 기동 실패 (fail-closed), 조용한 개방과 차단 방지
 
 ## API 명세와 FE 연동
@@ -174,7 +184,10 @@ curl localhost:8080/actuator/health
 | `VALIDATION_FAILED` | 400 | 입력 오류 (본문, 쿼리, 헤더, 쿠키, 파트, JSON 형식) | 포함, 필드를 특정할 수 없으면 빈 배열 |
 | `BAD_REQUEST` | 400 | 입력 값이 아닌 요청 형식 오류 (비정상 URL, 헤더, Content-Length, 메서드) | 미포함 |
 | `AUTHENTICATION_REQUIRED` | 401 | 로그인 필요 | 미포함 |
+| `AUTH_TOKEN_EXPIRED` | 401 | Access Token 만료, 재발급 후 재시도 | 미포함 |
+| `AUTH_TOKEN_INVALID` | 401 | 잘못된 Access Token | 미포함 |
 | `ACCESS_DENIED` | 403 | 권한 부족 | 미포함 |
+| `AUTH_CSRF_REJECTED` | 403 | `/auth/**`의 `Origin`이나 `X-Requested-With` 헤더 오류 | 미포함 |
 | `NOT_FOUND` | 404 | 없는 경로 (인증 후에만 도달, 인증 전에는 401) | 미포함 |
 | `METHOD_NOT_ALLOWED` | 405 | GET, POST 외 메서드나 경로에 맞지 않는 메서드 | 미포함 |
 | `NOT_ACCEPTABLE` | 406 | 지원하지 않는 응답 형식 요청 | 미포함 |
@@ -226,24 +239,31 @@ curl localhost:8080/actuator/health
 
 ### 인증과 CORS
 
-- 인증 방식은 미확정, 인증 없는 호출은 `/actuator/health`와 `/actuator/health/liveness` 외 모두 401 (없는 경로도 404가 아니라 401)
+- 인증: Access Token은 응답 본문으로 받아 `Authorization: Bearer` 헤더로 전송, Refresh Token은 HttpOnly 쿠키
+- 인증 없는 호출은 `/actuator/health`, `/actuator/health/liveness`, `/auth/kakao/login`, `/auth/refresh`, `/auth/logout` 외 모두 401 (없는 경로도 404가 아니라 401)
   - 예외: 명세 노출이 켜진 환경(현재 `local`, `dev`)의 `/v3/api-docs*`, `/swagger-ui*`
 - 고정 `code`
   - 401 `AUTHENTICATION_REQUIRED`: 로그인 필요
   - 403 `ACCESS_DENIED`: 로그인했지만 권한 부족
-  - 401은 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
+  - 401 `AUTH_TOKEN_EXPIRED`: `/auth/refresh`로 재발급 후 재시도
+  - 재발급은 한 번에 하나만 전송, 응답을 못 받았으면 30초 안에 한 번만 재시도 (그 밖에는 재사용으로 판정해 로그아웃)
+  - 그 밖의 401과 재발급 실패는 로그인 화면 이동, 403은 권한 안내 화면 등 `code`로 분기
 - 브라우저의 `Content-Type: application/json` 요청은 preflight(OPTIONS)가 먼저 감
   - preflight는 인증 없이 응답, 결과는 1시간까지 브라우저가 캐시 (브라우저별 상한 적용)
-  - 허용 헤더는 `Content-Type`, `Authorization`만
+  - 허용 헤더는 `Content-Type`, `Authorization`, `X-Requested-With`만
     - 서버는 preflight에 허용 목록의 헤더만 응답, 그 밖의 헤더가 든 요청은 브라우저가 차단 (서버가 오류 본문을 돌려주지 않음)
   - 허용 메서드는 GET, POST만
 - 허용된 origin의 401, 403 응답에도 CORS 헤더가 붙어 본문 읽기 가능
 - 응답 헤더 `X-Request-Id`는 `Access-Control-Expose-Headers`로 노출되어 JS에서 읽기 가능
 - 허용되지 않은 origin은 403 평문(`Invalid CORS request`)이며 응답을 읽을 수 없고 fetch는 `TypeError`
   -> 새 FE 도메인(프리뷰 포함)은 BE의 `CORS_ALLOWED_ORIGINS`에 추가해야 호출 가능
-- 지금은 쿠키를 쓰지 않으므로 `credentials: "include"` 금지
-  - BE가 `Access-Control-Allow-Credentials`를 응답하지 않아 CORS로 거절
-  - refresh token HttpOnly 쿠키 도입 PR에서 BE가 `true`로 바꾸고 FE가 `include`로 전환
+- `/auth/**` 요청에는 `credentials: "include"` 필수, 다른 출처의 FE 요청은 `X-Requested-With: nugett` 헤더도 필수
+  - 헤더가 없거나 허용 origin이 아니면 403 `AUTH_CSRF_REJECTED`
+  - 같은 출처의 요청(Swagger UI)은 `Origin`이 요청 출처와 같아 헤더 없이 통과
+  - Refresh 쿠키는 `refresh_token`, `HttpOnly; Secure; SameSite=Lax; Path=/auth`
+- Swagger UI(`local`, `dev`)는 같은 출처라 `/auth/**` 호출 가능, Authorize 버튼의 Access Token으로 인증 API 시험
+  - 토큰은 브라우저 새로고침 뒤에도 유지(`persistAuthorization`)
+  - `Set-Cookie` 응답 헤더는 명세에 선언, `X-Requested-With` 요구 사항은 설명과 403 응답에 기록
 - 기본 URL과 경로를 이어 붙일 때 `//` 금지 (끝 `/`가 있는 `baseUrl`과 `/`로 시작하는 경로)
   - 보안 필터가 `//`와 `;`가 든 경로를 400으로 거절, 이 응답은 CORS 헤더가 없어 브라우저의 본문 읽기 불가
 
@@ -362,7 +382,7 @@ export const fetcher = async <T>(url: string, init?: RequestInit): Promise<T> =>
   - 네트워크, CORS 실패와 연결 종료: `ApiError(0, null, null)`, 원인은 `cause`
   - 요청 취소(`AbortError`)는 그대로 throw
 - `NEXT_PUBLIC_API_BASE_URL` 미설정 시 호출 때 즉시 실패
-- 인증 도입 뒤 `Authorization` 헤더와 `credentials: "include"`는 `fetch` 호출부에 추가
+- 인증: `Authorization` 헤더, `/auth/**`의 `credentials: "include"`와 `X-Requested-With: nugett`은 `fetch` 호출부에 추가
 
 React Hook Form 연동 예시
 
@@ -413,10 +433,12 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 | `.github/workflows/be-deploy-dev.yml` | DEV: 앱 빌드·ECR push, nginx 이미지(바뀐 경우만), Task Definition 등록, Service 갱신, 롤아웃 확인, 디스코드 알림. 단계 요약은 파일 맨 위 주석 |
 | `.github/workflows/be-deploy-prd.yml` | PRD: nginx(바뀐 경우만) → blue → green 순서 배포 |
 | `deploy/task-definition.{dev,prd}.json` | 앱 Task Definition 템플릿. 배포 때 `${AWS_ACCOUNT_ID}`, `${IMAGE}`(digest 고정), `${AWS_REGION}` 등을 채운다 |
+| `deploy/task-definition.redis.json` | DEV Redis Task Definition 템플릿 |
 | `deploy/task-definition.nginx.json` | nginx Task Definition 템플릿. DEV와 PRD가 함께 쓴다 |
 | `deploy/nginx/` | nginx 이미지. 설정은 `conf/`, 기동 준비는 `entrypoint.sh`, 인증서는 `cert.sh`, 검사는 `test.sh`. 환경 차이는 기동 때 `NGINX_ENV`, `UPSTREAM_PORTS`, `CERT_DOMAIN`으로 정한다 |
 
 - DEV는 무중단이 아니다. 앱 Task가 1개라 기존 Task를 내린 뒤 새 Task를 띄우는 동안 잠깐 끊긴다.
+- DEV Redis는 앱과 별도 Task로 뜨고, 설정이 바뀔 때만 다시 배포한다. 데이터는 서버 디스크(`/opt/samsik-redis`)에 남는다.
 - PRD는 앱 Task 2개(blue 8080, green 8081)를 하나씩 갱신한다. blue를 갱신하는 동안 nginx가 요청을 green으로 보내고, blue가 성공해야 green을 갱신한다. blue가 실패하면 green은 이전 버전으로 계속 응답한다.
 - nginx를 재배포하는 동안은 DEV와 PRD 모두 80, 443번 포트가 잠깐 끊긴다. nginx 폴더가 바뀌지 않은 커밋은 nginx 배포를 건너뛴다.
 - 새 Task가 헬스체크를 계속 실패하면 Circuit Breaker가 이전 리비전으로 되돌리고 워크플로는 실패한다. 되돌릴 리비전이 없으면 수동 복구가 필요하다.
@@ -426,10 +448,12 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 
 - GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
 - AWS 공통: ECS 클러스터 `samsik-dev`·`samsik-prd`, 실행 Role `samsik-{dev,prd}-ecs-task-exec`
+- SSM Parameter Store(SecureString, DEV): `/samsik/dev/be/` 아래 `JWT_SECRET`, `REDIS_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`
+- 실행 Role `samsik-dev-ecs-task-exec`에 위 파라미터의 `ssm:GetParameters` 권한
 - ECR(태그 immutable): 앱 `samsik-be-dev`, `samsik-be-prd`, nginx `samsik-nginx-dev`, `samsik-nginx-prd`
 - 로그 그룹: `/ecs/samsik-be-dev`, `/ecs/samsik-be-prd`, `/ecs/samsik-nginx-dev`, `/ecs/samsik-nginx-prd`. 태스크 정의에 `awslogs-create-group`이 없어 미리 만들어야 한다
 - EC2 보안 그룹: 80, 443 인바운드만 연다(80은 HTTPS 리다이렉트와 인증서 검증에도 쓴다). 8080, 8081은 같은 호스트의 nginx만 접근하므로 닫는다
-- ECS Service(`samsik-be-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
+- ECS Service(`samsik-be-dev`, `samsik-redis-dev`, `samsik-nginx-dev`, `samsik-be-prd-blue`, `samsik-be-prd-green`, `samsik-nginx-prd`)는 없으면 첫 배포 때 만든다
 
 바꿀 때
 

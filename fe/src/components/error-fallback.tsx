@@ -1,12 +1,11 @@
 "use client";
 
+import * as Sentry from "@sentry/nextjs";
 import { useEffect } from "react";
-
-import { reportError } from "@/utils/error-report";
 
 export default function ErrorFallback({ error }: { error: unknown }) {
   useEffect(() => {
-    reportError({ kind: "render", error });
+    Sentry.captureException(error);
   }, [error]);
 
   return (

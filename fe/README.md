@@ -22,22 +22,35 @@ Next.js 정적 내보내기로 빌드해 S3 + CloudFront에 배포하는 FE 앱�
 
    http://localhost:3000 에서 확인한다.
 
+3. API를 호출하려면 `fe/.env.local`에 BE 주소와 카카오 REST API 키(BE의 `KAKAO_CLIENT_ID`와 같은 값)를 넣고 개발 서버를 다시 띄운다. 주소 끝에 `/`를 붙이지 않는다.
+
+   ```sh
+   NEXT_PUBLIC_API_BASE_URL=http://localhost:8080
+   NEXT_PUBLIC_KAKAO_CLIENT_ID=<카카오 REST API 키>
+   ```
+
+   이 값은 빌드할 때 코드에 박히고 브라우저에 공개된다. 비밀값을 넣지 않는다.
+
 ## 명령어
 
-| 명령             | 하는 일                                           |
-| ---------------- | ------------------------------------------------- |
-| `pnpm dev`       | 개발 서버                                         |
-| `pnpm build`     | 정적 빌드. 결과는 `out/`                          |
-| `pnpm lint`      | ESLint (토큰에 없는 Tailwind 클래스 포함)         |
-| `pnpm format`    | Prettier로 포맷 (Tailwind 클래스 정렬 포함)       |
-| `pnpm typecheck` | 타입 검사                                         |
-| `pnpm check`     | lint + 포맷 확인 + 타입 검사. PR 올리기 전에 실행 |
+| 명령                | 하는 일                                                    |
+| ------------------- | ---------------------------------------------------------- |
+| `pnpm dev`          | 개발 서버                                                  |
+| `pnpm build`        | 정적 빌드. 결과는 `out/`                                   |
+| `pnpm lint`         | ESLint (토큰에 없는 Tailwind 클래스 포함)                  |
+| `pnpm format`       | Prettier로 포맷 (Tailwind 클래스 정렬 포함)                |
+| `pnpm typecheck`    | 타입 검사                                                  |
+| `pnpm test`         | 단위 테스트 (`*.test.ts`, Node 내장 테스트)                |
+| `pnpm api:generate` | `be/spec/openapi.yaml`로 API 타입과 훅 생성                |
+| `pnpm check`        | lint + 포맷 확인 + 타입 검사 + 테스트. PR 올리기 전에 실행 |
 
 ## 코드 작성 규칙
 
 [AGENTS.md](./AGENTS.md)에 있다. Codex, Cursor, Copilot은 이 파일을, Claude Code는 `CLAUDE.md`를 통해 같은 파일을 읽는다.
 
 FE 전용 스킬은 `.claude/skills/`에 둔다.
+
+디자인 토큰은 Figma [DS CORE](https://www.figma.com/design/DeGDxmYBtoDw6Rx6xJxaVv)가 기준이다. Figma가 바뀌면 Claude Code에서 "디자인 시스템 동기화해줘"라고 요청한다(`ds-sync` 스킬, Figma 연결 필요).
 
 ## Google Analytics 4
 
@@ -68,6 +81,23 @@ trackEvent("button_click", { button_type: "start" });
 
 개발 서버에서 GA4 개발 속성 실시간 보고서에 이벤트가 수신되는지 확인한다. 운영 배포 이후에는 운영 속성에서도 동일하게 확인한다. 운영 사용자 대상 수집 전 개인정보 처리방침 및 필요한 동의 요건을 확인한다. Discord 오류 알림은 별도 작업이다.
 
-## FE 오류 모니터링 (SAM-43)
+## Microsoft Clarity
 
-[수집 기준·사용법과 BE API 계약 초안](./docs/error-monitoring.md)을 참고한다. 아직 BE 수신 API 및 Discord 채널 합의 전이다. 실제 전송은 비활성 상태이며 `pnpm test:error-report`로 Mock 검증할 수 있다.
+세션 녹화와 히트맵을 본다. GA4처럼 개발·운영 프로젝트를 나누고, 배포할 때 `NEXT_PUBLIC_CLARITY_PROJECT_ID`를 주입한다. 값이 없는 로컬과 PR CI에서는 켜지지 않는다.
+
+| 환경 | GitHub Actions 변수          |
+| ---- | ---------------------------- |
+| 개발 | `FE_DEV_CLARITY_PROJECT_ID`  |
+| 운영 | `FE_PROD_CLARITY_PROJECT_ID` |
+
+- 글자는 모두 가려진 채 녹화된다(`layout.tsx`의 `data-clarity-mask`). 가리지 않아도 되는 고정 문구만 `data-clarity-unmask="true"`로 연다. 닉네임, 사용자가 쓴 글에는 쓰지 않는다.
+- 카카오 콜백 화면은 주소에 인증 코드가 있어 녹화하지 않는다. 주소에 민감한 값이 들어가는 화면을 새로 만들면 `src/utils/clarity.ts`에서 함께 막는다.
+- 운영 수집 전 개인정보 처리방침에 Clarity를 적는다. Clarity는 만 18세 미만을 대상으로 하는 서비스에 쓸 수 없다.
+
+## Sentry 오류 모니터링 (SAM-43)
+
+- 개발 배포에서만 브라우저 오류를 직접 Sentry로 전송한다. 로컬, PR CI, 운영 배포에서는 전송하지 않는다.
+- `fe-deploy-dev.yml`에서 `FE_DEV_SENTRY_DSN`(Variable)과 `SENTRY_AUTH_TOKEN`(Secret)을 빌드에 주입한다. 토큰은 소스맵 업로드에만 쓰며 브라우저에 포함하지 않는다.
+- 런타임·렌더링·처리되지 않은 비동기 오류를 수집한다. 정상적인 4xx, 취소된 요청 및 BE 오류 본문이 있는 응답은 제외한다(BE 5xx 수집은 별도 PR). TanStack Query가 처리한 오류는 필요할 때만 `Sentry.captureException`으로 보고한다.
+- 오류 메시지나 사용자 정의 태그에 사용자 입력·인증 정보 등을 넣지 않는다. 성능 추적 및 세션 녹화는 Sentry에서 활성화하지 않는다.
+- 운영 연동은 DEV 수집 및 원본 코드 위치 확인 후 결정한다.
