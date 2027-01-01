@@ -21,11 +21,15 @@ export default function Test5Page() {
       }
       questions={QUESTIONS}
       filter="미답변"
-      onFilterChange={misclick}
+      onFilterChange={(filter) => {
+        if (filter !== "미답변") misclick(filter);
+      }}
       onSelectQuestion={(question) => misclick(`질문 · ${question.title}`)}
       onManageLinks={() => router.push("/test5/links")}
       onOpenNotifications={() => misclick("알림")}
-      onSelectTab={misclick}
+      onSelectTab={(tab) => {
+        if (tab !== "홈") misclick(tab);
+      }}
     />
   );
 }
