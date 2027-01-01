@@ -1,11 +1,19 @@
-/** Figma 시안의 링크 */
+const DAYS_LEFT = 7;
+const closingDay = new Date(Date.now() + DAYS_LEFT * 24 * 60 * 60 * 1000).toLocaleDateString(
+  "ko-KR",
+  { month: "long", day: "numeric" },
+);
+
+/** UT용으로 기획이 정한 링크. 질문(_lib/questions.ts)에 나오는 이름과 같다 */
 export const OPEN_LINKS = [
   {
-    id: "newcomer",
-    name: "12월 신입 특강",
-    daysLeft: 1,
-    closesAt: "12월 31일 23:59",
-    questionCount: 2,
+    id: "yapp-pm",
+    name: "YAPP PM 멘토 특강",
+    daysLeft: DAYS_LEFT,
+    closesAt: `${closingDay} 23:59`,
+    questionCount: 5,
   },
 ];
-export const CLOSED_LINKS = [{ id: "conference", name: "11월 학회 특강", questionCount: 3 }];
+export const CLOSED_LINKS = [
+  { id: "computer-night", name: "용가리대학교 컴공인의밤", questionCount: 8 },
+];
