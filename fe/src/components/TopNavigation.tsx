@@ -44,7 +44,7 @@ export function TopNavigationAction({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="-m-2 p-2 disabled:text-gray-600"
+      className="-m-2 p-2 disabled:text-gray-500"
     >
       {children}
     </button>
