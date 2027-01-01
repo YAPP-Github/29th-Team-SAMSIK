@@ -134,7 +134,7 @@ function OpenLinkCard({ link, onExpand, onClose, onShare }: OpenLinkCardProps) {
     >
       <Collapsible.Trigger className="flex w-full items-center gap-3 p-3.75 text-left">
         <Avatar size="M" color="blue" />
-        <span className="flex min-w-0 flex-1 flex-col gap-0.5 group-data-open:gap-0">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5 transition-all duration-200 group-data-open:gap-0 motion-reduce:transition-none">
           <span className="truncate text-body-2 font-semibold text-gray-900 transition-all duration-200 group-data-open:text-body-1 motion-reduce:transition-none">
             {link.name}
           </span>
