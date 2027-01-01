@@ -11,9 +11,14 @@ export type UtRecord = {
 type Entry = Pick<UtRecord, "task" | "field" | "text">;
 
 const KEY = "ut.records";
+const UNSENT_KEY = "ut.unsent";
 const COLUMNS = ["at", "participant", "task", "field", "text"] as const;
 
-export const readRecords = (): UtRecord[] => JSON.parse(localStorage.getItem(KEY) ?? "[]");
+const read = (key: string): UtRecord[] => JSON.parse(localStorage.getItem(key) ?? "[]");
+const append = (key: string, record: UtRecord) =>
+  localStorage.setItem(key, JSON.stringify([...read(key), record]));
+
+export const readRecords = () => read(KEY);
 
 const drafts = new Map<string, Entry>();
 const draftKey = ({ task, field }: Entry) => `${task}/${field}`;
@@ -28,10 +33,7 @@ export function saveDrafts() {
   for (const entry of unsaved) saveRecord({ ...entry, field: `${entry.field} (쓰다 멈춤)` });
 }
 
-/**
- * 참가자가 입력한 글을 휴대폰에 남기고, 주소가 설정돼 있으면 시트로도 보낸다.
- * shortcut: 전송 실패를 다시 보내지 않는다, 시트에 빠진 기록은 /test의 CSV로 채운다
- */
+/** 참가자가 입력한 글을 휴대폰에 남기고, 주소가 설정돼 있으면 시트로도 보낸다 */
 export function saveRecord(record: Entry) {
   drafts.delete(draftKey(record));
   const saved = {
@@ -39,18 +41,40 @@ export function saveRecord(record: Entry) {
     participant: getParticipant() ?? "번호 없음",
     ...record,
   };
-  localStorage.setItem(KEY, JSON.stringify([...readRecords(), saved]));
+  append(KEY, saved);
 
-  const sheetUrl = process.env.NEXT_PUBLIC_UT_SHEET_URL;
-  if (!sheetUrl) return;
-  // Apps Script는 우리 API가 아니라 fetcher를 거치지 않는다. 응답을 읽지 않아 no-cors로 충분하다
-  void fetch(sheetUrl, {
+  if (!process.env.NEXT_PUBLIC_UT_SHEET_URL) return;
+  append(UNSENT_KEY, saved);
+  send(saved);
+}
+
+/**
+ * Apps Script는 우리 API가 아니라 fetcher를 거치지 않는다. 헤더를 넣으면 preflight가 생겨 막힌다.
+ * shortcut: no-cors라 시트 쪽 오류는 알 수 없다, 시트에 빠진 기록은 /test의 CSV로 채운다
+ */
+function send(record: UtRecord) {
+  const body = JSON.stringify(record);
+  fetch(process.env.NEXT_PUBLIC_UT_SHEET_URL!, {
     method: "POST",
     mode: "no-cors",
     keepalive: true,
-    body: JSON.stringify(saved),
-  }).catch(() => {});
+    body,
+  }).then(
+    () => {
+      const unsent = read(UNSENT_KEY).filter((other) => JSON.stringify(other) !== body);
+      localStorage.setItem(UNSENT_KEY, JSON.stringify(unsent));
+    },
+    () => {},
+  );
 }
+
+/** 도착을 확인하지 못한 기록을 다시 보낸다. 이미 도착한 기록은 시트가 거른다 */
+export function resendUnsent() {
+  if (process.env.NEXT_PUBLIC_UT_SHEET_URL) read(UNSENT_KEY).forEach(send);
+}
+
+// 태스크를 옮길 때마다 페이지를 새로 여므로, 그때 한 번이면 충분하다
+if (typeof window !== "undefined") resendUnsent();
 
 export function toCsv(records: UtRecord[]) {
   // 엑셀은 "- 블로그부터"처럼 시작하는 글을 수식으로 읽어서, 앞에 '를 붙여 글로 읽게 한다
