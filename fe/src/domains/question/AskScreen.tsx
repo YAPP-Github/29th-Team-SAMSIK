@@ -1,3 +1,4 @@
+import { Screen } from "@/components/Screen";
 import { TopNavigation, TopNavigationAction } from "@/components/TopNavigation";
 
 type QuestionDraft = {
@@ -19,31 +20,33 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
   const isEmpty = !title && !body && !situation;
 
   return (
-    <main className="flex w-full flex-1 flex-col">
-      {/* 제목도 상단바와 함께 위에 남는다 */}
-      <div className="sticky top-0 z-10 bg-background">
-        <TopNavigation
-          title="질문 작성"
-          onBack={onBack}
-          trailing={
-            !isEmpty && (
-              <TopNavigationAction onClick={onDone} disabled={!title.trim() || !body.trim()}>
-                완료
-              </TopNavigationAction>
-            )
-          }
-        />
-        <div className="px-5">
-          <input
-            aria-label="제목"
-            enterKeyHint="next"
-            placeholder="제목을 입력해 주세요."
-            value={title}
-            onChange={(e) => onDraftChange({ title: e.target.value })}
-            className="w-full border-b border-gray-300 py-3 text-headline-1 font-semibold text-gray-900 outline-none placeholder:text-gray-600"
+    <Screen
+      top={
+        <>
+          <TopNavigation
+            title="질문 작성"
+            onBack={onBack}
+            trailing={
+              !isEmpty && (
+                <TopNavigationAction onClick={onDone} disabled={!title.trim() || !body.trim()}>
+                  완료
+                </TopNavigationAction>
+              )
+            }
           />
-        </div>
-      </div>
+          <div className="px-5">
+            <input
+              aria-label="제목"
+              enterKeyHint="next"
+              placeholder="제목을 입력해 주세요."
+              value={title}
+              onChange={(e) => onDraftChange({ title: e.target.value })}
+              className="w-full border-b border-gray-300 py-3 text-headline-1 font-semibold text-gray-900 outline-none placeholder:text-gray-600"
+            />
+          </div>
+        </>
+      }
+    >
       {/* 높이를 화면에 맞춰 나누면 키보드가 뜰 때마다 칸과 구분선이 움직여서, 시안의 높이로 고정한다 */}
       <GrowingTextarea
         className="min-h-71"
@@ -53,14 +56,15 @@ export function AskScreen({ draft, onDraftChange, onBack, onDone }: AskScreenPro
         onChange={(value) => onDraftChange({ body: value })}
       />
       <div className="h-1.5 shrink-0 bg-gray-100" />
+      {/* 사파리는 두 줄짜리 안내 글을 한 줄로 재서, 두 줄 높이를 정해 둔다 */}
       <GrowingTextarea
-        className="grow"
+        className="min-h-20 grow"
         label="상황 (선택)"
         placeholder={"상황을 적어주세요. (선택)\n# 내가 처한 상황은 너겟님에게만 보여요"}
         value={situation}
         onChange={(value) => onDraftChange({ situation: value })}
       />
-    </main>
+    </Screen>
   );
 }
 
