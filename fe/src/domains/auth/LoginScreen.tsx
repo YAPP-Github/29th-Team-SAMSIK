@@ -29,7 +29,7 @@ export function LoginScreen() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col">
+    <div className="flex h-dvh flex-col">
       <LoginView onStart={startKakaoLogin} error={error} />
     </div>
   );
