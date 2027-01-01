@@ -13,6 +13,8 @@ export const isField = (target: unknown): target is Field =>
 
 /** 키보드가 없을 때의 높이 */
 let closedHeight = 0;
+/** closedHeight를 잰 화면의 너비 */
+let closedWidth = 0;
 function setHeight(height: number) {
   const root = document.documentElement;
   root.style.setProperty("--visible-height", `${height}px`);
@@ -31,6 +33,7 @@ export function trackKeyboard() {
   const viewport = window.visualViewport;
   if (!viewport) return;
   closedHeight = viewport.height;
+  closedWidth = viewport.width;
 
   // 누르기와 Enter는 밀리지 않는다. 길게 눌러 포커스할 때처럼 막을 수 없는 경우에만 되돌린다
   const undoPush = () => {
@@ -49,6 +52,11 @@ function fit() {
   const viewport = window.visualViewport;
   // 손가락으로 확대했을 때도 높이가 바뀌므로, 그때는 맞추지 않는다
   if (!viewport || viewport.scale > 1.01) return;
+  // 쓰는 중에 화면을 돌리면 전에 잰 높이는 맞지 않는다
+  if (viewport.width !== closedWidth) {
+    closedWidth = viewport.width;
+    closedHeight = viewport.height;
+  }
   const field = document.activeElement;
   if (isField(field)) {
     setHeight(viewport.height);

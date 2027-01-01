@@ -53,7 +53,9 @@ export function saveRecord(record: Entry) {
 }
 
 export function toCsv(records: UtRecord[]) {
-  const cell = (value: string) => `"${value.replaceAll('"', '""')}"`;
+  // 엑셀은 "- 블로그부터"처럼 시작하는 글을 수식으로 읽어서, 앞에 '를 붙여 글로 읽게 한다
+  const asText = (value: string) => (/^[=+\-@]/.test(value) ? `'${value}` : value);
+  const cell = (value: string) => `"${asText(value).replaceAll('"', '""')}"`;
   return [
     COLUMNS.join(","),
     ...records.map((record) => COLUMNS.map((column) => cell(record[column])).join(",")),
