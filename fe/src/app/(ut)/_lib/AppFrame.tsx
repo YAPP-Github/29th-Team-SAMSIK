@@ -2,6 +2,13 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, type ReactNode } from "react";
+import {
+  blockOutsideField,
+  closeByBlankTap,
+  fitAboveKeyboard,
+  moveByEnter,
+  showFocused,
+} from "./keyboard";
 
 /**
  * 앱 화면의 틀. 페이지는 스크롤하지 않고 본문 영역만 스크롤해, 상단바와 아래쪽 버튼이 늘 제자리에 있다.
@@ -11,7 +18,9 @@ export function AppFrame({ bar, children }: { bar: ReactNode; children: ReactNod
   const pathname = usePathname();
   const content = useRef<HTMLDivElement>(null);
 
-  useEffect(fitAboveKeyboard, []);
+  useEffect(() => {
+    if (content.current) return fitAboveKeyboard(content.current);
+  }, []);
 
   // Next는 화면을 옮길 때 페이지 스크롤만 맨 위로 되돌린다
   useEffect(() => {
@@ -19,54 +28,24 @@ export function AppFrame({ bar, children }: { bar: ReactNode; children: ReactNod
   }, [pathname]);
 
   return (
-    <div style={{ height: "var(--visible-height, 100dvh)" }} className="flex flex-col">
+    // 웹 페이지처럼 끌리거나 선택되지 않게 한다. touch-none이어도 안쪽 스크롤 영역은 그대로 움직인다
+    <div
+      onClick={closeByBlankTap}
+      onContextMenu={blockOutsideField}
+      onDragStart={blockOutsideField}
+      style={{ height: "var(--visible-height, 100dvh)", WebkitTouchCallout: "none" }}
+      className="flex touch-none flex-col select-none [&_input]:select-text [&_textarea]:select-text"
+    >
       {bar}
-      {/* scroll-pb-24: 입력칸으로 스크롤할 때 아래쪽 버튼에 가려지지 않게 그 높이만큼 띄운다 */}
+      {/* scroll-pt-14: 스크롤해서 보여준 입력칸이 상단바 뒤에 숨지 않게 그 높이만큼 띄운다 */}
       <div
         ref={content}
-        className="flex min-h-0 flex-1 scroll-pb-24 flex-col overflow-y-auto overscroll-contain"
+        onFocus={showFocused}
+        onKeyDown={moveByEnter}
+        className="flex min-h-0 flex-1 scroll-pt-14 scroll-pb-6 flex-col overflow-y-auto overscroll-none"
       >
         {children}
       </div>
     </div>
   );
-}
-
-/** 사파리에는 키보드를 뺀 높이를 쓰는 CSS가 없어, 키보드가 뜨고 닫힐 때 틀의 높이를 맞춘다 */
-function fitAboveKeyboard() {
-  const viewport = window.visualViewport;
-  if (!viewport) return;
-  const root = document.documentElement.style;
-  let settled: number | undefined;
-
-  function fit() {
-    // 손가락으로 확대했을 때도 높이가 바뀌므로, 그때는 맞추지 않는다
-    if (!viewport || viewport.scale > 1.01) return;
-    root.setProperty("--visible-height", `${viewport.height}px`);
-    const pushed = viewport.offsetTop + window.scrollY;
-    if (pushed < 1) return;
-    // 높이를 줄이기 전에 아이폰이 화면을 밀었으면, 민 만큼 본문을 대신 스크롤하고 화면은 되돌린다
-    scrollFocusedBy(pushed);
-    window.scrollTo(0, 0);
-  }
-  function fitWhenSettled() {
-    window.clearTimeout(settled);
-    settled = window.setTimeout(fit, 100);
-  }
-
-  fit();
-  viewport.addEventListener("resize", fit);
-  viewport.addEventListener("scroll", fitWhenSettled);
-  return () => {
-    window.clearTimeout(settled);
-    viewport.removeEventListener("resize", fit);
-    viewport.removeEventListener("scroll", fitWhenSettled);
-    root.removeProperty("--visible-height");
-  };
-}
-
-function scrollFocusedBy(distance: number) {
-  let area = document.activeElement;
-  while (area && area.scrollHeight <= area.clientHeight + 1) area = area.parentElement;
-  area?.scrollBy(0, distance);
 }

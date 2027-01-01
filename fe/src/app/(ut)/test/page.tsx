@@ -39,6 +39,7 @@ export default function UtStartPage() {
           name="participant"
           autoComplete="off"
           autoCapitalize="characters"
+          enterKeyHint="go"
           placeholder="A01"
           aria-invalid={error !== null}
           aria-describedby="participant-error"
