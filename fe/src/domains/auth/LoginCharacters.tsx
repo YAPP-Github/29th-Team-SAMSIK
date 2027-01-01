@@ -11,10 +11,10 @@ const SIZES = { L: "size-50", M: "size-45" };
 const INTRO: [number, number] = [0, 192];
 const LOOP: [number, number] = [192, 396];
 
-/** 로띠를 불러오기 전, 실패했을 때, 움직임 줄이기를 켰을 때는 정적 그림을 보여준다 */
+/** 로띠를 못 불러왔거나 움직임 줄이기를 켰으면 정적 그림을 보여준다 */
 export function LoginCharacters({ size }: { size: keyof typeof SIZES }) {
   const container = useRef<HTMLDivElement>(null);
-  const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -35,12 +35,9 @@ export function LoginCharacters({ size }: { size: keyof typeof SIZES }) {
         animationData,
       });
       animation = loaded;
-      loaded.addEventListener("DOMLoaded", () => {
-        loaded.playSegments([INTRO, LOOP], true);
-        setPlaying(true);
-      });
+      loaded.addEventListener("DOMLoaded", () => loaded.playSegments([INTRO, LOOP], true));
     }
-    play().catch(() => {});
+    play().catch(() => setFailed(true));
 
     return () => {
       left = true;
@@ -50,8 +47,13 @@ export function LoginCharacters({ size }: { size: keyof typeof SIZES }) {
 
   return (
     <div aria-hidden className={`relative shrink-0 ${SIZES[size]}`}>
-      <Image src={characters} alt="" className={`size-full ${playing ? "invisible" : ""}`} />
-      <div ref={container} className="absolute inset-0" />
+      <Image
+        src={characters}
+        alt=""
+        className={`size-full ${failed ? "" : "hidden motion-reduce:block"}`}
+      />
+      {/* 로띠 파일에 여백이 있어 시안의 캐릭터 크기에 맞게 키운다 */}
+      <div ref={container} className="absolute inset-0 scale-116" />
     </div>
   );
 }
