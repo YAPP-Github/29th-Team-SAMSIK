@@ -16,8 +16,8 @@ export function Screen({ top, bottom, children }: ScreenProps) {
   return (
     <main className="flex min-h-0 w-full flex-1 flex-col">
       {top}
-      {/* scroll-py-6: 입력칸을 스크롤해서 보여줄 때 이름표와 도움말도 함께 보이게 한다 */}
-      <div className="flex min-h-0 flex-1 scroll-py-6 flex-col overflow-y-auto overscroll-none">
+      {/* scroll-py-3: 입력칸을 스크롤해서 보여줄 때 이름표와 도움말도 함께 보이게 한다 */}
+      <div className="flex min-h-0 flex-1 scroll-py-3 flex-col overflow-y-auto overscroll-none">
         {children}
       </div>
       {bottom && <footer className="shrink-0">{bottom}</footer>}
