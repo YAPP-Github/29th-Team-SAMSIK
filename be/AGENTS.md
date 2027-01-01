@@ -32,6 +32,7 @@
   - 예외: JPA, Flyway, Security, springdoc 등 기본 스택은 SAM-22부터 포함, 그 밖의 의존성에 적용
   - 쓰지 않는 의존성 선제 추가 금지
   - 공통 추상 클래스 선제 생성 금지
+    - 예외: `global/entity/BaseTimeEntity`(생성, 수정 시각), 만든 뒤에도 값이 바뀌는 Entity만 상속
 
 ## 패키지
 
@@ -39,6 +40,7 @@
 
 ```
 com.samsik/
+  global/entity/          생성, 수정 시각 공통 Entity
   global/exception/       공통 예외 처리
   global/security/        보안 체인, CORS, 401/403 응답
   global/web/             요청 ID 필터, Jackson 설정 등 웹 공통
