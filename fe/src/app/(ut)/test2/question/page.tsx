@@ -2,7 +2,6 @@
 
 import { useRouter } from "next/navigation";
 import { QuestionDetailScreen } from "@/domains/question/QuestionDetailScreen";
-import { LINK_NAME } from "../../_lib/questions";
 import { useUtToast } from "../../_lib/useUtToast";
 import { useAnswerDraft } from "../answer-draft";
 
@@ -13,7 +12,7 @@ export default function Test2QuestionPage() {
 
   return (
     <QuestionDetailScreen
-      linkName={LINK_NAME}
+      linkName={question.linkName}
       question={question}
       onBack={() => router.push("/test2/home")}
       onAnswer={() => router.push("/test2/answer")}
