@@ -52,6 +52,16 @@ export function saveRecord(record: Entry) {
   }).catch(() => {});
 }
 
+/** 태스크를 끝냈다는 기록. 끝낸 뒤 버튼을 또 눌러도 참가자마다 한 번만 남긴다 */
+export function saveDone(task: string) {
+  const participant = getParticipant() ?? "번호 없음";
+  const isSaved = readRecords().some(
+    (record) =>
+      record.participant === participant && record.task === task && record.field === "완료",
+  );
+  if (!isSaved) saveRecord({ task, field: "완료", text: "예" });
+}
+
 export function toCsv(records: UtRecord[]) {
   // 엑셀은 "- 블로그부터"처럼 시작하는 글을 수식으로 읽어서, 앞에 '를 붙여 글로 읽게 한다
   const asText = (value: string) => (/^[=+\-@]/.test(value) ? `'${value}` : value);
