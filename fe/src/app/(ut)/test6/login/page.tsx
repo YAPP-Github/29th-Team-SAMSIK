@@ -11,13 +11,7 @@ export default function Test6LoginPage() {
 
   return (
     <LoginView
-      title={
-        <>
-          질문을 보내려면
-          <br />
-          로그인이 필요해요
-        </>
-      }
+      title={"질문을 보내려면\n로그인이 필요해요"}
       onStart={() => router.push("/test6/done")}
     >
       <div className="pb-6.5">
