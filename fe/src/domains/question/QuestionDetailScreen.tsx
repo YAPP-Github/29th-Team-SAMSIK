@@ -5,6 +5,7 @@ import { Avatar } from "@/components/Avatar";
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
 import { Icon, IconButton } from "@/components/Icon";
+import { Screen } from "@/components/Screen";
 import { TopNavigation } from "@/components/TopNavigation";
 
 type QuestionDetailScreenProps = {
@@ -31,12 +32,22 @@ export function QuestionDetailScreen({
   onDelete,
 }: QuestionDetailScreenProps) {
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <TopNavigation
-        title={linkName}
-        onBack={onBack}
-        trailing={<QuestionMenu onDelete={onDelete} />}
-      />
+    <Screen
+      top={
+        <TopNavigation
+          title={linkName}
+          onBack={onBack}
+          trailing={<QuestionMenu onDelete={onDelete} />}
+        />
+      }
+      bottom={
+        <BottomCta>
+          <Button full onClick={onAnswer}>
+            답변 보내기
+          </Button>
+        </BottomCta>
+      }
+    >
       <article className="flex flex-col px-5 pt-3 text-gray-900">
         <div className="flex gap-3">
           <Avatar size="S" />
@@ -57,12 +68,7 @@ export function QuestionDetailScreen({
           </div>
         )}
       </article>
-      <BottomCta>
-        <Button full onClick={onAnswer}>
-          답변 보내기
-        </Button>
-      </BottomCta>
-    </main>
+    </Screen>
   );
 }
 
