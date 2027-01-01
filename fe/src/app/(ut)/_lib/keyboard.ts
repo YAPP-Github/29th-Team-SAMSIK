@@ -8,7 +8,7 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, SyntheticEvent } from "reac
 const FIELD = "input:not([type=checkbox]), textarea";
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
-const isField = (target: unknown): target is Field =>
+export const isField = (target: unknown): target is Field =>
   target instanceof HTMLElement && target.matches(FIELD);
 
 /** 키보드가 없을 때의 높이 */
@@ -28,12 +28,9 @@ export function trackKeyboard() {
   };
   viewport.addEventListener("resize", fit);
   viewport.addEventListener("scroll", undoPush);
-  // React의 onTouchMove로는 끌기를 막을 수 없다
-  document.addEventListener("touchmove", blockPageDrag, { passive: false });
   return () => {
     viewport.removeEventListener("resize", fit);
     viewport.removeEventListener("scroll", undoPush);
-    document.removeEventListener("touchmove", blockPageDrag);
     document.documentElement.style.removeProperty("--visible-height");
   };
 }
@@ -110,18 +107,6 @@ export function blockOutsideField(event: SyntheticEvent) {
   if (!isField(event.target)) event.preventDefault();
 }
 
-/**
- * 넘치지 않는 본문을 끌면 아이폰은 문서를 끈다(WebKit 버그 243452). 평소에는 globals.css의 html 규칙이 막지만,
- * 키보드가 떠 있으면 문서에 실제로 스크롤할 거리가 생겨서 끌기 자체를 막는다
- */
-function blockPageDrag(event: TouchEvent) {
-  const field = document.activeElement;
-  // 두 손가락 확대는 막지 않는다
-  if (!isField(field) || event.touches.length > 1 || scrollArea(event.target as Element)) return;
-  // 선택한 글의 손잡이는 끌 수 있게 둔다
-  if (field.selectionStart === field.selectionEnd) event.preventDefault();
-}
-
 /** 쓰는 줄이 보이게 본문이나 입력칸 안을 스크롤한다. 이미 보이면 움직이지 않는다 */
 function showWriting(field: Field) {
   const area = scrollArea(field.parentElement);
@@ -136,7 +121,7 @@ function showWriting(field: Field) {
 }
 
 /** 넘쳐서 스크롤할 수 있는 가장 가까운 영역 */
-function scrollArea(from: Element | null) {
+export function scrollArea(from: Element | null) {
   let area = from;
   while (area && !canScroll(area)) area = area.parentElement;
   return area;
