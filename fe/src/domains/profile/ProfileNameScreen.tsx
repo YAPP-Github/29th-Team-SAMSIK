@@ -72,7 +72,7 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
           onFocus={() => setOriginal(name)}
           onChange={(e) => change(e.target.value)}
           onBlur={() => setValue(name)}
-          className="absolute inset-0 rounded-r5 pr-12 pl-4 text-ellipsis outline-none"
+          className="absolute inset-0 rounded-r5 pr-10 pl-4 text-ellipsis outline-none focus:pr-12"
         />
         <span className="pointer-events-none relative flex group-focus-within:hidden">
           <Icon name="pencil" />
