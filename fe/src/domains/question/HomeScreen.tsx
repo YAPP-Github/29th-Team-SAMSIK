@@ -2,6 +2,7 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { BottomTabBar, type BottomTab } from "@/components/BottomTabBar";
 import { Icon } from "@/components/Icon";
+import { Screen } from "@/components/Screen";
 import wordmark from "./images/wordmark.svg";
 
 const FILTERS = ["미답변", "답변 완료"] as const;
@@ -32,29 +33,33 @@ export function HomeScreen<Question extends QuestionSummary>({
   onSelectTab,
 }: HomeScreenProps<Question>) {
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between px-5">
-        <h1>
-          <Image src={wordmark} alt="nugett" />
-        </h1>
-        <div className="flex gap-1.5">
-          <button
-            type="button"
-            onClick={onManageLinks}
-            className="h-9 rounded-full bg-gray-100 px-4 text-body-3 font-semibold text-gray-900"
-          >
-            링크 관리
-          </button>
-          <button
-            type="button"
-            aria-label="알림"
-            onClick={onOpenNotifications}
-            className="flex size-9 items-center justify-center rounded-full bg-gray-100"
-          >
-            <Icon name="bell" />
-          </button>
-        </div>
-      </header>
+    <Screen
+      top={
+        <header className="flex h-14 shrink-0 items-center justify-between px-5">
+          <h1>
+            <Image src={wordmark} alt="nugett" />
+          </h1>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={onManageLinks}
+              className="h-9 rounded-full bg-gray-100 px-4 text-body-3 font-semibold text-gray-900"
+            >
+              링크 관리
+            </button>
+            <button
+              type="button"
+              aria-label="알림"
+              onClick={onOpenNotifications}
+              className="flex size-9 items-center justify-center rounded-full bg-gray-100"
+            >
+              <Icon name="bell" />
+            </button>
+          </div>
+        </header>
+      }
+      bottom={<BottomTabBar active="홈" onSelect={onSelectTab} />}
+    >
       <div className="px-5 pt-2">{banner}</div>
       <div className="flex gap-2 px-5 pt-6">
         {FILTERS.map((label) => (
@@ -90,7 +95,6 @@ export function HomeScreen<Question extends QuestionSummary>({
           </li>
         ))}
       </ul>
-      <BottomTabBar active="홈" onSelect={onSelectTab} />
-    </main>
+    </Screen>
   );
 }
