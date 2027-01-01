@@ -25,8 +25,16 @@ export function UtBar() {
   }, [participant, task, pathname]);
 
   useEffect(() => {
+    // 다른 앱으로 간 사이에 휴대폰이 탭을 닫으면 pagehide가 오지 않아서, 가려질 때도 남긴다
+    const saveWhenHidden = () => {
+      if (document.visibilityState === "hidden") saveDrafts();
+    };
     window.addEventListener("pagehide", saveDrafts);
-    return () => window.removeEventListener("pagehide", saveDrafts);
+    document.addEventListener("visibilitychange", saveWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", saveDrafts);
+      document.removeEventListener("visibilitychange", saveWhenHidden);
+    };
   }, []);
 
   if (!task) return null;

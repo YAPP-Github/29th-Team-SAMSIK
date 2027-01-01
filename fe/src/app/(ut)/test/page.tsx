@@ -70,6 +70,6 @@ function downloadCsv() {
   const link = document.createElement("a");
   link.href = url;
   link.download = "ut-records.csv";
+  // 아이폰은 click이 끝난 뒤에 파일을 읽을 수 있어서 주소를 바로 해제하지 않는다
   link.click();
-  URL.revokeObjectURL(url);
 }

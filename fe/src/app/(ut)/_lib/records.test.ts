@@ -30,6 +30,13 @@ test("쉼표, 따옴표, 줄바꿈이 든 답변도 CSV 한 칸에 담긴다", (
   );
 });
 
+for (const text of ["- 블로그부터", "=1+1", "+1", "@너겟"]) {
+  test(`엑셀이 수식으로 읽을 답변은 글로 남는다: ${text}`, () => {
+    const csv = toCsv([{ at: "", participant: "A01", task: "test2", field: "답변", text }]);
+    assert.ok(csv.endsWith(`"'${text}"`));
+  });
+}
+
 test("시트에 보내지 못해도 입력한 글은 휴대폰에 남는다", (t) => {
   usePhone(t);
   t.mock.method(globalThis, "fetch", () => Promise.reject(new Error("offline")));
