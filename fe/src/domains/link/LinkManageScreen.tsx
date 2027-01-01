@@ -2,6 +2,7 @@ import Image from "next/image";
 import { Avatar } from "@/components/Avatar";
 import { Button } from "@/components/Button";
 import { Icon } from "@/components/Icon";
+import { Screen } from "@/components/Screen";
 import { TopNavigation } from "@/components/TopNavigation";
 import chevronDown from "./images/manage-chevron-down.svg";
 import more from "./images/manage-more.svg";
@@ -31,8 +32,22 @@ export function LinkManageScreen({
   onCreateLink,
 }: LinkManageScreenProps) {
   return (
-    <main className="flex w-full flex-1 flex-col">
-      <TopNavigation onBack={onBack} />
+    <Screen
+      top={<TopNavigation onBack={onBack} />}
+      bottom={
+        // 본문 위에 떠 있는 버튼이라 아래 영역의 높이는 차지하지 않는다
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="새 링크 만들기"
+            onClick={onCreateLink}
+            className="absolute right-5 bottom-5 flex size-14 items-center justify-center rounded-full bg-gray-900"
+          >
+            <Icon name="plus" />
+          </button>
+        </div>
+      }
+    >
       <div className="flex flex-col gap-3 px-5 pt-3">
         <section className="flex flex-col gap-3 rounded-r5 border border-gray-300 p-4">
           <div className="flex items-center gap-3">
@@ -94,16 +109,9 @@ export function LinkManageScreen({
           ))}
         </section>
       )}
-      {/* fixed는 넓은 화면에서 창 끝에 붙어서, 앱 폭 안에 머무는 sticky를 쓴다 */}
-      <button
-        type="button"
-        aria-label="새 링크 만들기"
-        onClick={onCreateLink}
-        className="sticky bottom-5 mt-auto mr-5 mb-5 flex size-14 shrink-0 items-center justify-center self-end rounded-full bg-gray-900"
-      >
-        <Icon name="plus" />
-      </button>
-    </main>
+      {/* 끝까지 스크롤하면 마지막 링크가 떠 있는 버튼에 가리지 않는다 */}
+      <div className="h-19 shrink-0" />
+    </Screen>
   );
 }
 
