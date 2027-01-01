@@ -9,7 +9,7 @@
 | Name | Type | Default | Nullable | Children | Parents | Comment |
 | ---- | ---- | ------- | -------- | -------- | ------- | ------- |
 | member_id | bigint | nextval('member_member_id_seq'::regclass) | false | [public.member_social_account](public.member_social_account.md) [public.member_terms_agreement](public.member_terms_agreement.md) [public.member_login_history](public.member_login_history.md) |  | 회원 ID |
-| member_link_id | varchar(50) |  | true |  |  | 링크 공개 ID |
+| public_id | varchar(50) |  | true |  |  | 공개 ID |
 | nickname | varchar(50) |  | true |  |  | 닉네임 |
 | profile_image_url | varchar(2048) |  | true |  |  | 프로필 이미지 주소 |
 | introduction | varchar(1000) |  | true |  |  | 소개 |
@@ -26,23 +26,23 @@
 
 | Name | Type | Definition |
 | ---- | ---- | ---------- |
-| ck_member_anonymized | CHECK | CHECK (((anonymized_at IS NULL) OR ((withdrawn_at IS NOT NULL) AND (member_link_id IS NULL) AND (nickname IS NULL) AND (profile_image_url IS NULL) AND (introduction IS NULL) AND (occupation IS NULL) AND (phone_number IS NULL)))) |
-| ck_member_link_id_format | CHECK | CHECK (((member_link_id)::text ~ '^[a-z0-9_]+$'::text)) |
+| ck_member_anonymized | CHECK | CHECK (((anonymized_at IS NULL) OR ((withdrawn_at IS NOT NULL) AND (public_id IS NULL) AND (nickname IS NULL) AND (profile_image_url IS NULL) AND (introduction IS NULL) AND (occupation IS NULL) AND (phone_number IS NULL)))) |
 | ck_member_nickname_not_blank | CHECK | CHECK ((btrim((nickname)::text) <> ''::text)) |
-| ck_member_profile_required | CHECK | CHECK (((profile_completed_at IS NULL) OR (anonymized_at IS NOT NULL) OR ((member_link_id IS NOT NULL) AND (nickname IS NOT NULL)))) |
+| ck_member_profile_required | CHECK | CHECK (((profile_completed_at IS NULL) OR (anonymized_at IS NOT NULL) OR ((public_id IS NOT NULL) AND (nickname IS NOT NULL)))) |
+| ck_member_public_id_format | CHECK | CHECK (((public_id)::text ~ '^[a-z0-9_]{4,20}$'::text)) |
 | member_created_at_not_null | n | NOT NULL created_at |
 | member_member_id_not_null | n | NOT NULL member_id |
 | member_updated_at_not_null | n | NOT NULL updated_at |
 | member_version_not_null | n | NOT NULL version |
 | member_pkey | PRIMARY KEY | PRIMARY KEY (member_id) |
-| uq_member_link_id | UNIQUE | UNIQUE (member_link_id) |
+| uq_member_public_id | UNIQUE | UNIQUE (public_id) |
 
 ## Indexes
 
 | Name | Definition |
 | ---- | ---------- |
 | member_pkey | CREATE UNIQUE INDEX member_pkey ON public.member USING btree (member_id) |
-| uq_member_link_id | CREATE UNIQUE INDEX uq_member_link_id ON public.member USING btree (member_link_id) |
+| uq_member_public_id | CREATE UNIQUE INDEX uq_member_public_id ON public.member USING btree (public_id) |
 | ix_member_anonymize_target | CREATE INDEX ix_member_anonymize_target ON public.member USING btree (withdrawn_at) WHERE ((withdrawn_at IS NOT NULL) AND (anonymized_at IS NULL)) |
 
 ## Relations
@@ -56,7 +56,7 @@ erDiagram
 
 "public.member" {
   bigint member_id
-  varchar_50_ member_link_id
+  varchar_50_ public_id
   varchar_50_ nickname
   varchar_2048_ profile_image_url
   varchar_1000_ introduction

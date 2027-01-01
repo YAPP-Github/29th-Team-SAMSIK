@@ -14,7 +14,7 @@ class MemberTest {
 
         assertThrows<IllegalStateException> { member.completeProfile("other_id") }
 
-        assertEquals("strong_minsoo", member.memberLinkId)
+        assertEquals("strong_minsoo", member.publicId)
     }
 
     @Test
@@ -33,6 +33,6 @@ class MemberTest {
         assertEquals(now, member.withdrawnAt)
     }
 
-    private fun Member.completeProfile(memberLinkId: String) =
-        completeProfile(memberLinkId, "너겟", null, null, null, now)
+    private fun Member.completeProfile(publicId: String) =
+        completeProfile(publicId, "너겟", null, null, null, now)
 }

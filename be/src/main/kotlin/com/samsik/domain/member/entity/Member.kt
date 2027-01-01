@@ -19,10 +19,10 @@ class Member protected constructor() : BaseTimeEntity() {
         protected set
 
     /** 회원이 직접 정하는 공개 ID. 질문 링크 주소에 쓰며 PK나 FK가 아니다 */
-    var memberLinkId: String? = null
+    var publicId: String? = null
         protected set
 
-    /** 다른 회원과 겹칠 수 있다. 사람은 [memberLinkId]로 구분한다 */
+    /** 다른 회원과 겹칠 수 있다. 사람은 [publicId]로 구분한다 */
     var nickname: String? = null
         protected set
 
@@ -57,7 +57,7 @@ class Member protected constructor() : BaseTimeEntity() {
 
     /** 공개 ID는 한 번 정하면 바꿀 수 없으므로 프로필 완성도 한 번만 허용한다. */
     fun completeProfile(
-        memberLinkId: String,
+        publicId: String,
         nickname: String,
         profileImageUrl: String?,
         introduction: String?,
@@ -66,7 +66,7 @@ class Member protected constructor() : BaseTimeEntity() {
     ) {
         check(withdrawnAt == null) { "탈퇴한 회원은 프로필을 만들 수 없습니다." }
         check(profileCompletedAt == null) { "이미 프로필을 만든 회원입니다." }
-        this.memberLinkId = memberLinkId
+        this.publicId = publicId
         this.nickname = nickname
         this.profileImageUrl = profileImageUrl
         this.introduction = introduction

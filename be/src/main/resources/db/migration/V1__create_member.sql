@@ -1,6 +1,6 @@
 CREATE TABLE member (
     member_id            bigserial PRIMARY KEY,
-    member_link_id       varchar(50),
+    public_id            varchar(50),
     nickname             varchar(50),
     profile_image_url    varchar(2048),
     introduction         varchar(1000),
@@ -13,15 +13,15 @@ CREATE TABLE member (
     updated_at           timestamptz NOT NULL,
     version              bigint      NOT NULL,
     CONSTRAINT ck_member_nickname_not_blank CHECK (btrim(nickname) <> ''),
-    CONSTRAINT uq_member_link_id UNIQUE (member_link_id),
-    CONSTRAINT ck_member_link_id_format CHECK (member_link_id ~ '^[a-z0-9_]+$'),
+    CONSTRAINT uq_member_public_id UNIQUE (public_id),
+    CONSTRAINT ck_member_public_id_format CHECK (public_id ~ '^[a-z0-9_]{4,20}$'),
     CONSTRAINT ck_member_profile_required
         CHECK (profile_completed_at IS NULL OR anonymized_at IS NOT NULL
-            OR (member_link_id IS NOT NULL AND nickname IS NOT NULL)),
+            OR (public_id IS NOT NULL AND nickname IS NOT NULL)),
     CONSTRAINT ck_member_anonymized
         CHECK (anonymized_at IS NULL OR (
             withdrawn_at IS NOT NULL
-            AND member_link_id IS NULL AND nickname IS NULL AND profile_image_url IS NULL AND introduction IS NULL
+            AND public_id IS NULL AND nickname IS NULL AND profile_image_url IS NULL AND introduction IS NULL
             AND occupation IS NULL AND phone_number IS NULL))
 );
 CREATE INDEX ix_member_anonymize_target ON member (withdrawn_at)
@@ -59,7 +59,7 @@ CREATE INDEX ix_member_login_history_logged_in_at ON member_login_history (logge
 
 COMMENT ON TABLE member IS '회원';
 COMMENT ON COLUMN member.member_id IS '회원 ID';
-COMMENT ON COLUMN member.member_link_id IS '링크 공개 ID';
+COMMENT ON COLUMN member.public_id IS '공개 ID';
 COMMENT ON COLUMN member.nickname IS '닉네임';
 COMMENT ON COLUMN member.profile_image_url IS '프로필 이미지 주소';
 COMMENT ON COLUMN member.introduction IS '소개';

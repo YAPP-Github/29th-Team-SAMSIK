@@ -50,7 +50,7 @@ erDiagram
 }
 "public.member" {
   bigint member_id
-  varchar_50_ member_link_id
+  varchar_50_ public_id
   varchar_50_ nickname
   varchar_2048_ profile_image_url
   varchar_1000_ introduction

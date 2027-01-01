@@ -12,6 +12,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.assertThrows
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.dao.OptimisticLockingFailureException
@@ -63,24 +64,32 @@ class MemberRepositoryTest(
 
     @Test
     fun `닉네임은 겹쳐도 되고 공개 ID는 겹칠 수 없다`() {
-        val memberLinkId = unique()
-        signUp().completeProfile(memberLinkId)
+        val publicId = unique()
+        signUp().completeProfile(publicId)
         signUp().completeProfile(unique())
         memberRepository.flush()
-        assertTrue(memberRepository.existsByMemberLinkId(memberLinkId))
-        assertFalse(memberRepository.existsByMemberLinkId(unique()))
+        assertTrue(memberRepository.existsByPublicId(publicId))
+        assertFalse(memberRepository.existsByPublicId(unique()))
 
-        signUp().completeProfile(memberLinkId)
+        signUp().completeProfile(publicId)
 
-        assertViolates("uq_member_link_id") { memberRepository.flush() }
+        assertViolates("uq_member_public_id") { memberRepository.flush() }
     }
 
     @ParameterizedTest
-    @CsvSource("Strong", "strong-minsoo", "너겟", "strong minsoo", "''")
-    fun `공개 ID는 영문 소문자와 숫자와 밑줄만 저장된다`(memberLinkId: String) {
-        signUp().completeProfile(memberLinkId)
+    @ValueSource(strings = ["a_1z", "abcdefghij_123456789"])
+    fun `공개 ID는 4자와 20자도 저장된다`(publicId: String) {
+        signUp().completeProfile(publicId)
 
-        assertViolates("ck_member_link_id_format") { memberRepository.flush() }
+        memberRepository.flush()
+    }
+
+    @ParameterizedTest
+    @CsvSource("Strong", "strong-minsoo", "너겟너겟", "strong minsoo", "abc", "abcdefghij_1234567890")
+    fun `형식이나 길이가 맞지 않는 공개 ID는 DB가 막는다`(publicId: String) {
+        signUp().completeProfile(publicId)
+
+        assertViolates("ck_member_public_id_format") { memberRepository.flush() }
     }
 
     @ParameterizedTest
@@ -172,8 +181,8 @@ class MemberRepositoryTest(
         MemberTermsAgreement.agree(member, TermsType.SERVICE, version, now),
     )
 
-    private fun Member.completeProfile(memberLinkId: String) =
-        completeProfile(memberLinkId, "너겟", null, null, null, now)
+    private fun Member.completeProfile(publicId: String) =
+        completeProfile(publicId, "너겟", null, null, null, now)
 
     private fun assertViolates(
         constraint: String,
@@ -183,5 +192,10 @@ class MemberRepositoryTest(
         assertContains(exception.mostSpecificCause.message.orEmpty(), constraint)
     }
 
-    private fun unique() = UUID.randomUUID().toString().replace("-", "")
+    private fun unique() =
+        UUID
+            .randomUUID()
+            .toString()
+            .replace("-", "")
+            .take(20)
 }
