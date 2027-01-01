@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Avatar } from "@/components/Avatar";
 import { BottomCta } from "@/components/BottomCta";
 import { Button } from "@/components/Button";
@@ -44,65 +44,10 @@ export function ProfileNameScreen({ name, onNameChange, onBack, onNext }: Profil
   );
 }
 
-/** autoFocus로 포커스하면 아이폰이 화면을 통째로 밀어 올린다 */
-const focusInPlace = (input: HTMLInputElement | null) => input?.focus({ preventScroll: true });
-
-/** 누르면 입력칸으로 바뀐다 */
+/** 이름 길이에 맞는 크기로 있다가 누르면 늘어난다. 비워 두면 고치기 전 이름을 쓴다 */
 function NameEditor({ name, onChange }: { name: string; onChange: (name: string) => void }) {
-  /** 누른 버튼의 너비. 입력칸이 이 너비에서 늘어난다 */
-  const [pillWidth, setPillWidth] = useState<number>();
-
-  if (pillWidth !== undefined) {
-    return (
-      <NameInput
-        name={name}
-        startWidth={pillWidth}
-        onChange={onChange}
-        onFinish={() => setPillWidth(undefined)}
-      />
-    );
-  }
-  return (
-    <button
-      type="button"
-      onClick={(e) => setPillWidth(e.currentTarget.offsetWidth)}
-      className="flex max-w-full items-center gap-2 rounded-r5 border border-gray-100 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900"
-    >
-      <span data-clarity-mask="true" className="truncate">
-        {name}
-      </span>
-      <span className="sr-only">수정</span>
-      <Icon name="pencil" />
-    </button>
-  );
-}
-
-/**
- * 비워 두면 고치기 전 이름을 쓴다.
- * 아이폰은 버튼을 눌러도 입력칸의 포커스가 남아서, 포커스가 빠질 때가 아니라 글자를 칠 때마다 알린다
- */
-function NameInput({
-  name,
-  startWidth,
-  onChange,
-  onFinish,
-}: {
-  name: string;
-  startWidth: number;
-  onChange: (name: string) => void;
-  onFinish: () => void;
-}) {
-  const [original] = useState(name);
+  const [original, setOriginal] = useState(name);
   const [value, setValue] = useState(name);
-  const [isGrown, setIsGrown] = useState(false);
-
-  // 아이폰은 키보드를 띄우는 동안 화면을 잠깐 멈춘다. 바로 늘리면 그사이에 끝나 버려서, 멈춤이 풀린 다음 프레임에 시작한다
-  useEffect(() => {
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setIsGrown(true));
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
 
   function change(text: string) {
     setValue(text);
@@ -110,25 +55,36 @@ function NameInput({
   }
 
   return (
-    <div
-      style={{ width: isGrown ? "100%" : startWidth }}
-      className={`flex items-center gap-2 rounded-r5 border bg-gray-100 px-4 py-3 transition-all duration-200 ease-out motion-reduce:transition-none ${isGrown ? "border-gray-900" : "border-gray-100"}`}
-    >
-      <input
-        ref={focusInPlace}
-        enterKeyHint="done"
-        aria-label="닉네임"
-        value={value}
-        onChange={(e) => change(e.target.value)}
-        onBlur={onFinish}
-        className="min-w-0 flex-1 text-heading-2 font-semibold text-gray-900 outline-none"
-      />
-      {value && (
-        // 누르는 순간 입력칸의 포커스가 풀려 수정이 끝나는 것을 막는다
-        <span className="flex" onMouseDown={(e) => e.preventDefault()}>
+    <div className="flex w-full justify-center">
+      <div className="group relative flex max-w-full items-center gap-2 rounded-r5 border border-gray-100 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900 transition-all duration-200 ease-out focus-within:grow focus-within:border-gray-900 motion-reduce:transition-none">
+        {/* input은 글자 길이에 맞춰 늘지 않아서, 보이지 않는 같은 글자로 너비를 잡는다 */}
+        <span
+          aria-hidden
+          data-clarity-mask="true"
+          className="invisible min-w-0 grow overflow-hidden whitespace-pre"
+        >
+          {value || " "}
+        </span>
+        <input
+          enterKeyHint="done"
+          aria-label="닉네임"
+          value={value}
+          onFocus={() => setOriginal(name)}
+          onChange={(e) => change(e.target.value)}
+          onBlur={() => setValue(name)}
+          className="absolute inset-0 rounded-r5 pr-12 pl-4 text-ellipsis outline-none"
+        />
+        <span className="pointer-events-none relative flex group-focus-within:hidden">
+          <Icon name="pencil" />
+        </span>
+        {/* 누르는 순간 입력칸의 포커스가 풀려 수정이 끝나는 것을 막는다 */}
+        <span
+          onMouseDown={(e) => e.preventDefault()}
+          className={`relative hidden ${value && "group-focus-within:flex"}`}
+        >
           <IconButton name="closeCircle" label="지우기" onClick={() => change("")} />
         </span>
-      )}
+      </div>
     </div>
   );
 }
