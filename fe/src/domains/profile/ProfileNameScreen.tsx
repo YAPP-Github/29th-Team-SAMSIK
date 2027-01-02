@@ -55,7 +55,8 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
 
   return (
     <div className="flex w-full justify-center">
-      <div className="group relative flex max-w-full items-center gap-2 rounded-r5 border border-gray-100 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900 transition-all duration-200 ease-out focus-within:grow focus-within:border-gray-900 motion-reduce:transition-none">
+      {/* 누르는 순간 연필이 지우기 버튼으로 바뀌어도 입력칸을 누른 것으로 치게 label로 감싼다 */}
+      <label className="group relative flex max-w-full items-center gap-2 rounded-r5 border border-gray-100 bg-gray-100 px-4 py-3 text-heading-2 font-semibold text-gray-900 transition-all duration-200 ease-out focus-within:grow focus-within:border-gray-900 motion-reduce:transition-none">
         {/* input은 글자 길이에 맞춰 늘지 않아서, 보이지 않는 같은 글자로 너비를 잡는다 */}
         <span
           aria-hidden
@@ -83,7 +84,7 @@ function NameEditor({ name, onChange }: { name: string; onChange: (name: string)
         >
           <IconButton name="closeCircle" label="지우기" onClick={() => change("")} />
         </span>
-      </div>
+      </label>
     </div>
   );
 }
