@@ -15,10 +15,7 @@ type BottomTabBarProps = { active: BottomTab; onSelect: (tab: BottomTab) => void
 // shortcut: 버튼으로 이동을 알린다, 각 탭의 경로가 정해지면 Link로 바꾼다
 export function BottomTabBar({ active, onSelect }: BottomTabBarProps) {
   return (
-    <nav
-      aria-label="주요 메뉴"
-      className="sticky bottom-0 mt-auto flex shrink-0 bg-background px-4"
-    >
+    <nav aria-label="주요 메뉴" className="flex shrink-0 px-4">
       {TABS.map(({ label, icon }) => (
         <button
           key={label}

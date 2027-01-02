@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { ShareLinkScreen } from "@/domains/link/ShareLinkScreen";
-import { useUtToast } from "../../_lib/UtToast";
+import { useUtToast } from "../../_lib/useUtToast";
 import { useProfileDraft } from "../profile-draft";
 
 export default function Test1SharePage() {

@@ -23,8 +23,13 @@
     "Pretendard Variable", Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
 }
 
-/* 모든 버튼은 누르는 동안 살짝 작아진다. 공통 Button을 쓰지 않는 버튼도 같게 하려고 여기에 둔다 */
 @layer base {
+  /* 본문은 Screen 안에서 스크롤한다. 아이폰이 문서 전체를 고무줄처럼 늘려 상단과 하단까지 흔드는 것을 막는다 */
+  html {
+    overscroll-behavior: none;
+  }
+
+  /* 모든 버튼은 누르는 동안 살짝 작아진다. 공통 Button을 쓰지 않는 버튼도 같게 하려고 여기에 둔다 */
   @media (prefers-reduced-motion: no-preference) {
     button {
       transition: scale 120ms ease-out;

@@ -1,5 +1,10 @@
+import type { Viewport } from "next";
+import { ToastProvider } from "@/components/Toast";
+import { AppFrame } from "./_lib/AppFrame";
 import { UtBar } from "./_lib/UtBar";
-import { UtToastProvider } from "./_lib/UtToast";
+
+// 안드로이드에서 키보드가 올라오면 화면을 줄여, 쓰는 칸이 키보드에 가려지지 않게 한다
+export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
 /**
  * UT가 끝나면 이 폴더와 routes.ts의 UT 경로를 지운다. main에는 병합하지 않는다.
@@ -7,9 +12,10 @@ import { UtToastProvider } from "./_lib/UtToast";
  */
 export default function UtLayout({ children }: LayoutProps<"/">) {
   return (
-    <div data-clarity-unmask="true" className="flex min-h-dvh flex-col">
-      <UtBar />
-      <UtToastProvider>{children}</UtToastProvider>
+    <div data-clarity-unmask="true">
+      <ToastProvider>
+        <AppFrame bar={<UtBar />}>{children}</AppFrame>
+      </ToastProvider>
     </div>
   );
 }

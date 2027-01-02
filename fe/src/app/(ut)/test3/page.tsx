@@ -1,4 +1,20 @@
-// shortcut: 틀만 확인하는 빈 화면, 화면을 만들면 바꾼다
+"use client";
+
+import { QuestionDetailScreen } from "@/domains/question/QuestionDetailScreen";
+import { QUESTIONS } from "../_lib/questions";
+import { useUtToast } from "../_lib/useUtToast";
+
+/** 답변하고 싶지 않은 질문을 지우는 태스크. 삭제 말고는 모두 미스클릭이다 */
 export default function Test3Page() {
-  return <main className="flex flex-1 items-center justify-center">test3 준비 중</main>;
+  const { misclick, endOfTask } = useUtToast();
+
+  return (
+    <QuestionDetailScreen
+      linkName={QUESTIONS[0].linkName}
+      question={QUESTIONS[0]}
+      onBack={() => misclick("뒤로 가기")}
+      onAnswer={() => misclick("답변 보내기")}
+      onDelete={endOfTask}
+    />
+  );
 }
