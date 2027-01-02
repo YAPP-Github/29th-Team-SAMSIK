@@ -76,6 +76,8 @@ curl localhost:8080/actuator/health
 | `KAKAO_CLIENT_SECRET` | 카카오 Client Secret | 빈 값 |
 | `KAKAO_ALLOWED_REDIRECT_URIS` | 허용할 카카오 Redirect URI, 쉼표 구분, 콘솔 등록 값과 동일 | `local`은 `http://localhost:3000/oauth/kakao/callback`, 그 밖은 빈 값 |
 | `CORS_ALLOWED_ORIGINS` | 허용할 FE origin, 쉼표 구분 (예: `https://app.example.com`) | `local`은 `http://localhost:3000`, 그 밖은 빈 값 |
+| `SENTRY_DSN` | 오류 수집 주소, 없으면 전송 안 함 (`local`은 비움) | 미설정 |
+| `SENTRY_ENVIRONMENT`, `SENTRY_RELEASE` | 오류의 환경(`dev`, `prod`)과 배포 커밋 | 미설정 |
 | `SERVER_PORT` | 서버 포트 (Spring Boot 기본 바인딩) | `8080` |
 | `JAVA_TOOL_OPTIONS` | JVM 옵션, 바꿀 때만 지정 (아래 "컨테이너") | 이미지 기본값 |
 | `DB_PORT` | `compose.yaml`의 호스트 포트 (로컬 전용) | `5432` |
@@ -141,6 +143,7 @@ curl localhost:8080/actuator/health
 | DB 연결, 소켓 | 연결 3초, 소켓 30초, TCP keep-alive | `DB_URL`이 아니라 `application.yaml`의 `data-source-properties`로 고정, 운영자의 누락 불가 |
 | 트랜잭션 | 기본 10초, 초과는 503 | 쿼리도 같은 시간에 취소 |
 | 로그 | `dev`, `prod`는 ECS JSON(stdout), `requestId` 필드 | CloudWatch Logs Insights에서 필드로 검색 |
+| 오류 수집 | `SENTRY_DSN`이 있으면 5xx를 Sentry로 전송, 현재 DEV만 주입 | DB 장애처럼 5xx가 몰리면 월 할당량 소진, 운영 적용 전에 DSN의 시간당 제한 설정 |
 | 프록시 신뢰 | `X-Forwarded-*` 신뢰 | nginx가 `proxy_set_header`로 `X-Forwarded-For/Proto/Host`를 직접 넣어야 하고(클라이언트 값은 덮어씀), 보안 그룹은 80, 443만 열고 8080은 닫아야 함 |
 
 ### 의도적으로 두지 않은 것
@@ -446,7 +449,8 @@ export const useCreate = (setError: UseFormSetError<FixtureRequest>) =>
 
 미리 있어야 하는 것
 
-- GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략)
+- GitHub secret: `AWS_DEV_DEPLOY_ROLE_ARN`, `AWS_PRD_DEPLOY_ROLE_ARN`(배포 Role, OIDC), `DISCORD_WEBHOOK_DEPLOY`(없으면 알림 생략), `BE_DEV_SENTRY_DSN`(없으면 오류 수집 생략)
+  - DSN은 전송만 가능한 공개용 주소라 Parameter Store 대신 배포 때 `environment`로 주입
 - AWS 공통: ECS 클러스터 `samsik-dev`·`samsik-prd`, 실행 Role `samsik-{dev,prd}-ecs-task-exec`
 - SSM Parameter Store(SecureString, DEV): `/samsik/dev/be/` 아래 `JWT_SECRET`, `REDIS_PASSWORD`, `KAKAO_CLIENT_ID`, `KAKAO_CLIENT_SECRET`
 - 실행 Role `samsik-dev-ecs-task-exec`에 위 파라미터의 `ssm:GetParameters` 권한

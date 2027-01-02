@@ -1,5 +1,6 @@
 package com.samsik.global.exception
 
+import com.samsik.global.monitoring.reportServerError
 import jakarta.validation.ConstraintViolation
 import org.slf4j.LoggerFactory
 import org.springframework.beans.TypeMismatchException
@@ -61,6 +62,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         val errorCode = ex.errorCode
         if (errorCode.status.is5xxServerError) {
             log.error("업무 예외: {}", errorCode.code, ex)
+            reportServerError(ex, errorCode.code)
         }
         return problem(ex, errorCode, ex.message ?: errorCode.message, request)
     }
@@ -111,6 +113,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
             request.getDescription(false),
             NestedExceptionUtils.getMostSpecificCause(ex).message,
         )
+        reportServerError(ex, CommonErrorCode.SERVICE_UNAVAILABLE.code)
         return problem(ex, CommonErrorCode.SERVICE_UNAVAILABLE, request = request)
     }
 
@@ -129,6 +132,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         request: WebRequest,
     ): ResponseEntity<Any> {
         log.error("예상하지 못한 오류: {}", request.getDescription(false), ex)
+        reportServerError(ex, CommonErrorCode.INTERNAL_SERVER_ERROR.code)
         return problem(ex, CommonErrorCode.INTERNAL_SERVER_ERROR, request = request)
     }
 
@@ -267,6 +271,7 @@ class GlobalExceptionHandler : ResponseEntityExceptionHandler() {
         val status = statusCode.value()
         if (statusCode.is5xxServerError) {
             log.error("프레임워크 오류 {}: {}", status, request.getDescription(false), ex)
+            reportServerError(ex, frameworkCode(status))
         }
         val sanitized =
             ProblemDetail.forStatusAndDetail(statusCode, frameworkDetail(status)).also {

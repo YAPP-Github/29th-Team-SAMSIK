@@ -35,6 +35,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.1")
+    implementation("io.sentry:sentry-spring-boot-4:8.69.1")
     implementation("org.jetbrains.kotlin:kotlin-reflect")
     implementation("tools.jackson.module:jackson-module-kotlin")
     runtimeOnly("org.postgresql:postgresql")
@@ -75,7 +76,7 @@ tasks.withType<Test> {
     useJUnitPlatform()
     // 개발자 셸의 접속 정보, 비밀값, Spring 설정이 테스트로 새어 실제 DB·Redis·카카오에 붙는 일을 막는다
     val dbEnvironment = setOf("DB_URL", "DB_USERNAME", "DB_PASSWORD", "JWT_SECRET")
-    val secretPrefixes = listOf("SPRING", "REDIS_", "KAKAO_")
+    val secretPrefixes = listOf("SPRING", "REDIS_", "KAKAO_", "SENTRY_")
     environment.keys
         .filter { key -> secretPrefixes.any { key.startsWith(it) } || key in dbEnvironment }
         .forEach { environment.remove(it) }

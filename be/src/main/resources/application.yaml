@@ -89,6 +89,24 @@ app:
       issuer: https://kauth.kakao.com
       jwks-uri: https://kauth.kakao.com/.well-known/jwks.json
 
+# DSN과 환경 이름은 SENTRY_DSN, SENTRY_ENVIRONMENT로 주입한다. DSN이 없으면 자동 설정이 꺼진다
+sentry:
+  max-request-body-size: none
+  max-breadcrumbs: 0
+  data-collection:
+    user-info: false
+    file-paths: false
+    # 따옴표가 없으면 YAML이 off를 false로 읽는다
+    cookies:
+      mode: "off"
+    http-headers:
+      request:
+        mode: "off"
+      response:
+        mode: "off"
+    url-query-params:
+      mode: "off"
+
 management:
   endpoints:
     web:

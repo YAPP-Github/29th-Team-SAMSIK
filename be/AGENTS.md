@@ -163,6 +163,18 @@ com.samsik/
   - 프레임워크가 만든 5xx(`HttpMessageNotWritableException` 등)도 스택과 함께 ERROR 로그
   - `BusinessException`은 스택 트레이스를 수집하지 않음, 5xx `ErrorCode`로 던질 때는 원인 파악용 로그 별도 기록
   - 응답 노출 금지: 스택 트레이스, SQL, 토큰, 비밀번호
+- 오류 수집(Sentry): 5xx만 전송, 4xx는 제외
+  - Security로 다시 던지는 401, 403 예외는 `SentryEventScrubber`가 제외
+  - 예외 없이 `sendError`로 만든 5xx는 `error.code`를 메시지로 전송
+  - 컨트롤러 이전에 난 오류는 경로 템플릿이 없어 비움, `requestId`로 로그에서 조회
+  - 예외를 응답으로 바꾸면 SDK가 잡지 못하므로 5xx를 만드는 처리기에서 `reportServerError(ex, code)` 호출
+  - 새 5xx 처리기를 추가하면 같은 호출 추가, `SentryReportingTest`에 사례 추가
+  - `sentry.exception-resolver-order`를 최우선으로 변경 금지
+    -> 정상 4xx까지 수집
+  - `SentryEventScrubber`가 전송 직전에 예외 메시지, 요청, 사용자, breadcrumb 제거, 타입과 스택과 `error.code`와 `requestId`만 전송
+    -> 원인 메시지는 `requestId`로 CloudWatch 로그에서 조회
+  - 자주 반복되는 정상 흐름은 5xx가 아닌 4xx `ErrorCode`로 정의
+    -> 이벤트마다 월 할당량과 힙 사용
 - 입력 검증: Request DTO에 `@field:NotBlank` 형태로 선언, Controller에서 `@Valid` 수신
   - `*Request`, `*Query`의 `@Pattern`과 상한 없는 `@Size`는 `message` 필수 (기본 메시지가 정규식과 `2147483647`을 노출)
   - Kotlin 2.4는 `@field:` 생략도 동작, 명시하면 버전과 무관하게 동일
@@ -474,7 +486,7 @@ data class MemberListQuery(
 ### 환경
 
 - DB 사용 테스트: H2 대신 Testcontainers의 실제 PostgreSQL, Docker 실행 전제
-  - `build.gradle.kts`가 Test 태스크 환경에서 `SPRING*`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` 제거
+  - `build.gradle.kts`가 Test 태스크 환경에서 `SPRING*`, `SENTRY_*`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` 제거
   - `@Import(TestcontainersConfiguration::class)`를 빼면 접속 정보가 없어 기동 실패, 실제 DB 접속 차단
 - 컨텍스트는 `@IntegrationTest`(운영 설정, RANDOM_PORT)와 `@OpenApiTest`(명세와 Swagger UI 켬) 두 개를 공유
   - 컨텍스트 캐시 키는 속성과 프로파일과 웹 환경과 `@Import`의 조합, 새 키마다 기동 시간과 DB 커넥션 풀 추가
@@ -494,7 +506,7 @@ data class MemberListQuery(
 ### 제품을 해치는 테스트와 금지 패턴
 
 - 운영 코드를 테스트에 맞춘 변형: 테스트 전용 메서드와 플래그, 가시성 완화, `if (test)` 분기, 테스트 설정에서만 켠 메서드 보안
-- 운영과 다른 공유 설정: `@IntegrationTest`의 `server.tomcat.connection-timeout=1s`와 고정 CORS origin이 유일한 예외, 새 차이 추가 금지
+- 운영과 다른 공유 설정: `@IntegrationTest`의 `server.tomcat.connection-timeout=1s`, 고정 CORS origin, 가짜 Sentry DSN과 메모리 전송(`SentryTestConfiguration`)이 유일한 예외, 새 차이 추가 금지
   - 1초 제한은 Tomcat 시간 초과 테스트용, 컨텍스트 분리를 피하려 전체에 적용
 - `dev`, `prod` 프로파일의 `@SpringBootTest` 기동
   - 구조화 로그가 JVM 전역 로깅 시스템을 바꿔 로그 줄을 검증하는 다른 테스트가 실행 순서에 따라 깨짐
